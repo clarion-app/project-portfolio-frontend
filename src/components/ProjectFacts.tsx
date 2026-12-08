@@ -37,7 +37,11 @@ export function ProjectFacts({ project }: { project: ProjectType }) {
           <>
             <Fact label="Branch">{git.detached ? 'Detached HEAD' : git.branch ?? '—'}</Fact>
             <Fact label="Upstream">
-              {git.has_upstream ? `${git.ahead ?? 0} ahead, ${git.behind ?? 0} behind` : 'No upstream'}
+              {!git.has_upstream
+                ? 'No upstream'
+                : git.ahead === null || git.behind === null
+                  ? 'Not available'
+                  : `${git.ahead} ahead, ${git.behind} behind`}
             </Fact>
             {git.uncommitted !== null && <Fact label="Uncommitted">{plural(git.uncommitted, 'uncommitted file', 'uncommitted files')}</Fact>}
             {git.last_commit_subject !== null && <Fact label="Last commit">{git.last_commit_subject}</Fact>}

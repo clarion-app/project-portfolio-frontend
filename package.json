@@ -1,7 +1,7 @@
 {
   "name": "@clarion-app/project-portfolio-frontend",
   "version": "1.0.0",
-  "description": "Describe your package",
+  "description": "The Portfolio and Project screens for your projects: their facts, checks, pausing, removal and moving them between nodes",
   "main": "dist/index.js",
   "scripts": {
     "build": "rm -rf dist && tsc",

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('./config', async () => (await import('./testing/fakeBackend')).configMock());
@@ -37,6 +37,15 @@ describe('Project screen on the holding node', () => {
     expect(screen.getByText(/last change/i)).toBeInTheDocument();
   });
 
+  it('shows ahead/behind as not available when the upstream has no counts', async () => {
+    // An upstream that is configured but gone: has_upstream with null counts.
+    const p = project({ git: { ...project().git!, ahead: null, behind: null } });
+    show(p);
+    const facts = await screen.findByRole('region', { name: /facts/i });
+    expect(within(facts).getByText('Not available')).toBeInTheDocument();
+    expect(within(facts).queryByText(/0 ahead/)).not.toBeInTheDocument();
+  });
+
   it('shows the check error sentence', async () => {
     show(failed('git_timeout', 'git did not answer within the time limit.'));
     expect(await screen.findByText('git did not answer within the time limit.')).toBeInTheDocument();
@@ -71,11 +80,12 @@ describe('Project screen on the holding node', () => {
     await userEvent.click(await screen.findByRole('button', { name: /check now/i }));
     await waitFor(() => expect(fakeBackend.calls('POST', `/projects/${p.id}/check`)).toHaveLength(1));
 
+    // Unmount the first screen, so its enabled button cannot be the one found.
+    cleanup();
     fakeBackend.reset();
     const checking = project({ location: { ...project().location!, checking: true } });
     show(checking);
-    const buttons = await screen.findAllByRole('button', { name: /check now/i });
-    expect(buttons[buttons.length - 1]).toBeDisabled();
+    expect(await screen.findByRole('button', { name: /check now/i })).toBeDisabled();
   });
 
   it('pauses, and offers Resume for a paused project', async () => {
