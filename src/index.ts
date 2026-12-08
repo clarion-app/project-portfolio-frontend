@@ -1,15 +1,11 @@
-import { BackendType } from "@clarion-app/types";
-import { createBackendConfig } from "@clarion-app/frontend-base";
 import { projectPortfolioApi } from "./projectPortfolioApi";
-import { Message } from "./Message";
-import { Messages } from "./Messages";
+import { Portfolio } from "./Portfolio";
+import { Project } from "./Project";
 
-const _config = createBackendConfig();
-export const backend: BackendType = _config.backend;
-export const updateFrontend: (config: BackendType) => void = _config.updateFrontend;
+export { backend, updateFrontend } from "./config";
 
 export {
-    projectPortfolioApi,
-    Message,
-    Messages,
+  projectPortfolioApi,
+  Portfolio,
+  Project,
 };

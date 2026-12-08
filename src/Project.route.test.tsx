@@ -1,0 +1,39 @@
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen } from '@testing-library/react';
+
+/**
+ * <Project /> through its manifest route
+ * (/clarion-app/project-portfolio/projects/:id): the host renders a route
+ * element with no props, so the component must take none and must read the
+ * project id from the route with useParams.
+ */
+
+vi.mock('./config', async () => (await import('./testing/fakeBackend')).configMock());
+vi.mock('@clarion-app/frontend-base', async () => (await import('./testing/fakeBackend')).frontendBaseMock());
+
+import { fakeBackend } from './testing/fakeBackend';
+import { renderAtRoute } from './testing/renderWithStore';
+
+const exportsOfIndex: Record<string, unknown> = await import('./index');
+
+const ROUTE = '/clarion-app/project-portfolio/projects/:id';
+const ENTRY = '/clarion-app/project-portfolio/projects/abc-123';
+
+describe('Project via its declared route', () => {
+  beforeEach(() => fakeBackend.reset());
+
+  it('is exported from index.ts as a component taking no props', () => {
+    const component = exportsOfIndex['Project'];
+    expect(typeof component, 'Project is not exported from index.ts').toBe('function');
+    expect((component as (...args: unknown[]) => unknown).length).toBe(0);
+  });
+
+  it('renders the screen heading and reads the project id from the route', () => {
+    const Project = exportsOfIndex['Project'] as React.ComponentType;
+    renderAtRoute(<Project />, ROUTE, ENTRY);
+
+    expect(screen.getByRole('heading', { name: /^project$/i })).toBeInTheDocument();
+    expect(screen.getByTestId('project-id')).toHaveTextContent('abc-123');
+  });
+});
