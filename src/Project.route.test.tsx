@@ -14,6 +14,7 @@ vi.mock('@clarion-app/frontend-base', async () => (await import('./testing/fakeB
 
 import { fakeBackend } from './testing/fakeBackend';
 import { renderAtRoute } from './testing/renderWithStore';
+import { project } from './testing/fixtures';
 
 const exportsOfIndex: Record<string, unknown> = await import('./index');
 
@@ -29,11 +30,12 @@ describe('Project via its declared route', () => {
     expect((component as (...args: unknown[]) => unknown).length).toBe(0);
   });
 
-  it('renders the screen heading and reads the project id from the route', () => {
+  it('reads the project id from the route and renders that project when mounted with no props', async () => {
+    fakeBackend.on('GET', '/projects/abc-123', { status: 200, data: project({ id: 'abc-123', name: 'routed-project' }) });
     const Project = exportsOfIndex['Project'] as React.ComponentType;
     renderAtRoute(<Project />, ROUTE, ENTRY);
 
-    expect(screen.getByRole('heading', { name: /^project$/i })).toBeInTheDocument();
-    expect(screen.getByTestId('project-id')).toHaveTextContent('abc-123');
+    expect(await screen.findByRole('heading', { name: 'routed-project' })).toBeInTheDocument();
+    expect(fakeBackend.calls('GET', '/projects/abc-123').length).toBeGreaterThan(0);
   });
 });

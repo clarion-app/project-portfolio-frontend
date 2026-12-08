@@ -13,6 +13,7 @@ vi.mock('@clarion-app/frontend-base', async () => (await import('./testing/fakeB
 
 import { fakeBackend } from './testing/fakeBackend';
 import { renderAtRoute } from './testing/renderWithStore';
+import { listOf, project } from './testing/fixtures';
 
 const exportsOfIndex: Record<string, unknown> = await import('./index');
 
@@ -27,10 +28,12 @@ describe('Portfolio via its declared route', () => {
     expect((component as (...args: unknown[]) => unknown).length).toBe(0);
   });
 
-  it('renders the screen heading when mounted with no props', () => {
+  it('renders the screen with the listed projects when mounted with no props', async () => {
+    fakeBackend.on('GET', '/projects', listOf([project({ name: 'routed-project' })]));
     const Portfolio = exportsOfIndex['Portfolio'] as React.ComponentType;
     renderAtRoute(<Portfolio />, PATH);
 
     expect(screen.getByRole('heading', { name: /^portfolio$/i })).toBeInTheDocument();
+    expect(await screen.findByText('routed-project')).toBeInTheDocument();
   });
 });

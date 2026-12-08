@@ -50,11 +50,14 @@ class FakeBackend {
   }
 
   /**
-   * What an unscripted screen gets. No endpoints exist yet; defaults are added
-   * as the screens land.
+   * What an unscripted screen gets: an empty portfolio on a node where adding
+   * is enabled (the Project screen reads `meta.adding_enabled` from it too).
    */
   private applyDefaults(): void {
-    // (none yet)
+    this.on('GET', '/projects', {
+      status: 200,
+      data: { data: [], meta: { node_id: '11111111-1111-4111-8111-111111111111', adding_enabled: true } },
+    });
   }
 
   /** Script the reply to METHOD path (replaces any earlier one). */
