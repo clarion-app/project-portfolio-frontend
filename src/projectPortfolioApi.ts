@@ -1,7 +1,7 @@
 import { createApi } from '@reduxjs/toolkit/query/react';
 import { createBaseQuery } from '@clarion-app/frontend-base';
 import { backend } from './config';
-import type { AnalysisSettingsType, ModelTestType, ProjectListType, ProjectType } from './types';
+import type { AnalysisSettingsType, ChangeNoteListType, ModelTestType, ProjectListType, ProjectType } from './types';
 
 /** The server and model to save or test. */
 export interface AnalysisChoice {
@@ -12,7 +12,7 @@ export interface AnalysisChoice {
 export const projectPortfolioApi = createApi({
   reducerPath: 'clarion-app-project-portfolio-api',
   baseQuery: createBaseQuery({ routePrefix: '/api/clarion-app/project-portfolio', backendConfig: backend }),
-  tagTypes: ['Project', 'Settings', 'ModelTest'],
+  tagTypes: ['Project', 'Settings', 'ModelTest', 'ChangeNote'],
   endpoints: (builder) => ({
     listProjects: builder.query<ProjectListType, void>({
       query: () => 'projects',
@@ -21,6 +21,10 @@ export const projectPortfolioApi = createApi({
     getProject: builder.query<ProjectType, string>({
       query: (id) => `projects/${id}`,
       providesTags: ['Project'],
+    }),
+    listChangeNotes: builder.query<ChangeNoteListType, { id: string; before?: string | null }>({
+      query: ({ id, before }) => ({ url: `projects/${id}/change-notes`, params: before ? { before } : undefined }),
+      providesTags: ['ChangeNote'],
     }),
     addProject: builder.mutation<ProjectType, { path: string }>({
       query: (body) => ({ url: 'projects', method: 'POST', body }),
@@ -44,11 +48,11 @@ export const projectPortfolioApi = createApi({
     }),
     removeProject: builder.mutation<null, string>({
       query: (id) => ({ url: `projects/${id}`, method: 'DELETE' }),
-      invalidatesTags: ['Project'],
+      invalidatesTags: ['Project', 'ChangeNote'],
     }),
     moveProject: builder.mutation<ProjectType, { id: string; path: string }>({
       query: ({ id, path }) => ({ url: `projects/${id}/move`, method: 'POST', body: { path } }),
-      invalidatesTags: ['Project'],
+      invalidatesTags: ['Project', 'ChangeNote'],
     }),
     getAnalysisSettings: builder.query<AnalysisSettingsType, void>({
       query: () => 'settings/analysis-model',
@@ -77,6 +81,8 @@ export const projectPortfolioApi = createApi({
 export const {
   useListProjectsQuery,
   useGetProjectQuery,
+  useListChangeNotesQuery,
+  useLazyListChangeNotesQuery,
   useAddProjectMutation,
   useRenameProjectMutation,
   useCheckProjectMutation,

@@ -5,6 +5,8 @@
  */
 import type {
   AnalysisModelMeta,
+  ChangeKind,
+  ChangeNoteType,
   AnalysisSettingsType,
   ModelServerType,
   ModelTestState,
@@ -64,6 +66,7 @@ export function project(overrides: Partial<ProjectType> = {}): ProjectType {
       error: null,
     },
     description: null,
+    latest_change_note: null,
     summary_pending: false,
     summary_pending_reason: null,
     ...overrides,
@@ -108,8 +111,8 @@ export const PENDING_SENTENCES: Record<Exclude<SummaryPendingCode, 'last_failed'
   in_progress: 'A description is being written now.',
   server_backoff: 'The chosen model server failed recently. Descriptions resume after a short pause.',
   once_a_day: 'A project gets at most one new description a day.',
-  daily_limit: 'This node has made its daily number of description requests. Descriptions continue as the count drops.',
-  waiting: 'Waiting for its turn. Descriptions are written one at a time, a limited number each minute.',
+  daily_limit: 'This node has made its daily number of model requests. Descriptions continue as the count drops.',
+  waiting: 'Waiting for its turn. Model requests are made one at a time, a limited number each minute.',
 };
 
 /** A stored failure sentence as `last_failed` carries it (llm-client's fixed sentence). */
@@ -269,4 +272,78 @@ export function modelTest(state: ModelTestState, overrides: Partial<ModelTestTyp
     finished_at: state === 'queued' || state === 'running' ? null : hoursAgo(0),
     ...overrides,
   };
+}
+
+/* ---- Change notes (ChangeNoteResource, NoteState) ---- */
+
+/** An instant `hours` before now, as `toIso8601String()` writes it ("+00:00", no milliseconds). */
+export function noteTime(hours: number): string {
+  return new Date(Date.now() - hours * 3_600_000).toISOString().replace(/\.\d{3}Z$/, '+00:00');
+}
+
+let noteCounter = 0;
+
+/** A change note shaped exactly as `ChangeNoteResource::shape()` returns it, written two hours ago. */
+export function changeNote(overrides: Partial<ChangeNoteType> = {}): ChangeNoteType {
+  noteCounter += 1;
+  return {
+    id: `99999999-9999-4999-8999-${String(noteCounter).padStart(12, '0')}`,
+    text: 'Three commits tightened the scan\'s time limit and added tests for rewritten history.',
+    written_at: noteTime(2),
+    period_start: noteTime(3),
+    period_end: noteTime(2.01),
+    model: 'gpt-4.1-mini',
+    change_kind: 'commits',
+    ...overrides,
+  };
+}
+
+/**
+ * `count` notes, newest first, one an hour, the newest `startHours` ago; note
+ * `n` (from 1) has the text "Note {n} text." and covers the hour before it.
+ */
+export function notes(count: number, startHours = 1, kind: ChangeKind = 'commits'): ChangeNoteType[] {
+  return Array.from({ length: count }, (_, i) =>
+    changeNote({
+      text: `Note ${i + 1} text.`,
+      written_at: noteTime(startHours + i),
+      period_start: noteTime(startHours + i + 1),
+      period_end: noteTime(startHours + i + 0.01),
+      change_kind: kind,
+    }),
+  );
+}
+
+/** A project held here whose latest change note is `note`. */
+export function withLatestNote(note: ChangeNoteType, overrides: Partial<ProjectType> = {}): ProjectType {
+  return project({ latest_change_note: note, ...overrides });
+}
+
+/** The pending reasons' fixed sentences when the reason comes from a note, exactly as `NoteState::SENTENCES` holds them. */
+export const NOTE_PENDING_SENTENCES: Record<Exclude<SummaryPendingCode, 'last_failed' | 'once_a_day'>, string> = {
+  assistant_unavailable: 'The assistant is not installed on this node, so change notes cannot be written here.',
+  no_model: "No analysis model is chosen on this node. Choose one in the portfolio's Settings.",
+  server_gone: "The chosen model server no longer exists on this node. Choose another in the portfolio's Settings.",
+  limits_zero: 'Model work is turned off on this node by its configuration.',
+  in_progress: 'A change note is being written now.',
+  server_backoff: 'The chosen model server failed recently. Change notes resume after a short pause.',
+  daily_limit: 'This node has made its daily number of model requests. Change notes continue as the count drops.',
+  waiting: 'Waiting for its turn. Model requests are made one at a time, a limited number each minute.',
+};
+
+/** A stored note failure sentence (`NoteFailures::SAVE_FAILED`). */
+export const NOTE_FAILED_SENTENCE = 'The change note could not be saved.';
+
+export type NotePendingCode = Exclude<SummaryPendingCode, 'once_a_day'>;
+
+/** A described project held here with a change note owed: pending, the reason from `NoteState`. */
+export function notePending(code: NotePendingCode, overrides: Partial<ProjectType> = {}): ProjectType {
+  const message = code === 'last_failed' ? NOTE_FAILED_SENTENCE : NOTE_PENDING_SENTENCES[code];
+  return project({
+    description: { text: 'Already described.', produced_at: hoursAgo(30), model: 'gpt-4.1-mini' },
+    latest_change_note: changeNote({ written_at: noteTime(3) }),
+    summary_pending: true,
+    summary_pending_reason: { code, message },
+    ...overrides,
+  });
 }

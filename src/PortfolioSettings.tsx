@@ -14,7 +14,7 @@ const NOTHING_CHOSEN = 'No analysis model is chosen on this node.';
 const SERVER_GONE = 'The chosen model server no longer exists on this node. Choose another.';
 const MODEL_NOT_LISTED = 'The chosen model is no longer listed on its server.';
 const HELP_LINE =
-  'Project material (README, manifests, top-level names and recent commit subjects) is sent only to the server and model chosen here. If that server redirects a request elsewhere, the request may follow it, so choose a server you trust.';
+  'Project material (README, manifests, top-level names, commit subjects, diff statistics and changed file names) is sent only to the server and model chosen here. If that server redirects a request elsewhere, the request may follow it, so choose a server you trust.';
 
 /** Poll the latest Test every 2 s while it is queued or running. */
 const TEST_POLLING_INTERVAL = 2_000;
@@ -209,7 +209,7 @@ export function PortfolioSettings() {
           <CurrentSetting setting={settings.setting} />
           {settings.setup_sentence !== null ? <p className="mb-4">{settings.setup_sentence}</p> : <Controls settings={settings} />}
           <p className="has-text-grey">
-            {`At most ${settings.limits.per_run} descriptions per minute's run and ${settings.limits.per_day} per day on this node. The node owner can change these in the node's configuration.`}
+            {`At most ${settings.limits.per_run} model requests per minute's run and ${settings.limits.per_day} per day on this node, for descriptions and change notes together. The node owner can change these in the node's configuration.`}
           </p>
         </>
       )}

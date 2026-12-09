@@ -7,6 +7,7 @@ import {
   useRenameProjectMutation,
 } from './projectPortfolioApi';
 import { Badges } from './components/Badges';
+import { ChangeNotesSection } from './components/ChangeNotesSection';
 import { DescriptionSection } from './components/DescriptionSection';
 import { MoveHereField } from './components/MoveHereField';
 import { ProjectActions } from './components/ProjectActions';
@@ -140,6 +141,8 @@ export function Project() {
       </p>
 
       <DescriptionSection project={project} />
+
+      <ChangeNotesSection key={project.id} project={project} />
 
       <RenameForm project={project} />
 

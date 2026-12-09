@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import type { ProjectType } from '../types';
 import { Badges } from './Badges';
-import { formatRelative } from './formatting';
+import { formatRelative, formatTimestamp } from './formatting';
 
 export function ProjectRow({ project }: { project: ProjectType }) {
   return (
@@ -18,6 +18,15 @@ export function ProjectRow({ project }: { project: ProjectType }) {
           style={{ flexBasis: '100%', display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 3, overflow: 'hidden' }}
         >
           {project.description.text}
+        </p>
+      )}
+      {project.latest_change_note && (
+        <p
+          className="is-size-7"
+          title={formatTimestamp(project.latest_change_note.written_at)}
+          style={{ flexBasis: '100%', display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, overflow: 'hidden' }}
+        >
+          {`Latest change ${formatRelative(project.latest_change_note.written_at)}: ${project.latest_change_note.text}`}
         </p>
       )}
     </li>

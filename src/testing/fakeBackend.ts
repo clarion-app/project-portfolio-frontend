@@ -13,7 +13,7 @@
  * This module must not import the slice (it is loaded by the mock factory
  * the slice itself depends on).
  */
-import type { AnalysisSettingsType, ModelTestState, ModelTestType } from '../types';
+import type { AnalysisSettingsType, ChangeNoteType, ModelTestState, ModelTestType } from '../types';
 
 export interface FakeRequest {
   method: string;
@@ -31,6 +31,25 @@ export interface FakeReply {
 
 type Handler = FakeReply | ((request: FakeRequest) => FakeReply);
 
+type HandleResult = { data: unknown } | { error: { status: number; data: unknown } };
+
+/** `ChangeNotes::PAGE`. */
+export const CHANGE_NOTES_PAGE = 20;
+
+/** `ChangeNotes::INVALID_CURSOR` / `INVALID_CURSOR_MESSAGE`. */
+export const INVALID_CURSOR = {
+  reason: 'invalid_cursor',
+  message: 'That page of change notes could not be found. Reload the project.',
+} as const;
+
+const CHANGE_NOTES_PATH = /^\/projects\/([^/]+)\/change-notes$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** "Y-m-d H:i:s" in UTC, the way the database stores `written_at`. */
+function storedTime(iso: string | null): string {
+  return new Date(iso ?? 0).toISOString().slice(0, 19).replace('T', ' ');
+}
+
 export interface UserChannelHandler {
   event: string;
   handler: (payload: unknown, dispatch: (action: unknown) => unknown) => void;
@@ -39,6 +58,8 @@ export interface UserChannelHandler {
 class FakeBackend {
   requests: FakeRequest[] = [];
   private routes = new Map<string, Handler>();
+  private notesByProject = new Map<string, ChangeNoteType[]>();
+  private heldNotes = new Map<string, Array<() => void>>();
 
   constructor() {
     this.applyDefaults();
@@ -47,6 +68,8 @@ class FakeBackend {
   reset(): void {
     this.requests = [];
     this.routes.clear();
+    this.notesByProject.clear();
+    this.heldNotes.clear();
     this.applyDefaults();
   }
 
@@ -177,6 +200,63 @@ class FakeBackend {
     return { state: () => settings, latestTest: () => latest };
   }
 
+  /**
+   * Set a project's change notes (replaces any earlier list). Every project
+   * has none until this is called. `GET projects/{id}/change-notes` answers
+   * the way `ProjectController::changeNotes()` does: newest first by
+   * `(written_at, id)`, 20 a page, `meta.next_cursor` base64 of
+   * "Y-m-d H:i:s|id" of the page's last note (null on the last page), the
+   * notes strictly older than `before`; a `before` that does not decode to a
+   * time and a uuid answers `422 invalid_cursor`. A reply scripted with `on()`
+   * for the same path wins.
+   */
+  changeNotes(projectId: string, notes: ChangeNoteType[]): this {
+    this.notesByProject.set(projectId, structuredClone(notes));
+    return this;
+  }
+
+  /**
+   * Hold every change-notes reply for `projectId` until the returned function
+   * is called (to see the screen while the notes are loading).
+   */
+  holdChangeNotes(projectId: string): () => void {
+    this.heldNotes.set(projectId, []);
+    return () => {
+      const waiting = this.heldNotes.get(projectId) ?? [];
+      this.heldNotes.delete(projectId);
+      waiting.forEach((release) => release());
+    };
+  }
+
+  private changeNotesReply(projectId: string, request: FakeRequest): FakeReply {
+    const sorted = [...(this.notesByProject.get(projectId) ?? [])].sort((a, b) => {
+      const at = storedTime(b.written_at).localeCompare(storedTime(a.written_at));
+      return at !== 0 ? at : b.id.localeCompare(a.id);
+    });
+    let older = sorted;
+    // An empty `before` reaches the controller as no cursor.
+    if (request.params.before !== undefined && request.params.before !== '') {
+      let decoded: string | null = null;
+      try {
+        decoded = atob(request.params.before);
+      } catch {
+        decoded = null;
+      }
+      const [at, id, ...rest] = (decoded ?? '').split('|');
+      if (decoded === null || rest.length > 0 || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(at ?? '') || !UUID.test(id ?? '')) {
+        return { status: 422, data: { ...INVALID_CURSOR } };
+      }
+      older = sorted.filter((n) => {
+        const t = storedTime(n.written_at);
+        return t < at || (t === at && n.id < id);
+      });
+    }
+    const page = older.slice(0, CHANGE_NOTES_PAGE);
+    const last = page[page.length - 1];
+    const nextCursor = older.length > CHANGE_NOTES_PAGE ? btoa(`${storedTime(last.written_at)}|${last.id}`) : null;
+    return { status: 200, data: { data: structuredClone(page), meta: { next_cursor: nextCursor } } };
+  }
+
   /** Script the reply to METHOD path (replaces any earlier one). */
   on(method: string, path: string, handler: Handler): this {
     this.routes.set(`${method.toUpperCase()} ${path}`, handler);
@@ -187,7 +267,7 @@ class FakeBackend {
     return this.requests.filter((r) => r.method === method.toUpperCase() && r.path === path);
   }
 
-  handle(args: unknown): { data: unknown } | { error: { status: number; data: unknown } } {
+  handle(args: unknown): HandleResult | Promise<HandleResult> {
     const a = (typeof args === 'string' ? { url: args } : (args ?? {})) as {
       url?: string;
       method?: string;
@@ -212,10 +292,23 @@ class FakeBackend {
     this.requests.push(request);
 
     const handler = this.routes.get(`${request.method} ${request.path}`);
-    if (!handler) {
+    const notesOf = request.method === 'GET' ? CHANGE_NOTES_PATH.exec(request.path)?.[1] : undefined;
+    let reply: FakeReply;
+    if (handler) {
+      reply = typeof handler === 'function' ? handler(request) : handler;
+    } else if (notesOf !== undefined) {
+      const held = this.heldNotes.get(notesOf);
+      if (held) {
+        return new Promise((resolve) => held.push(() => resolve(FakeBackend.result(this.changeNotesReply(notesOf, request)))));
+      }
+      reply = this.changeNotesReply(notesOf, request);
+    } else {
       return { error: { status: 404, data: { message: `unscripted ${request.method} ${request.path}` } } };
     }
-    const reply = typeof handler === 'function' ? handler(request) : handler;
+    return FakeBackend.result(reply);
+  }
+
+  private static result(reply: FakeReply): HandleResult {
     if (reply.status >= 400) {
       return { error: { status: reply.status, data: reply.data ?? null } };
     }

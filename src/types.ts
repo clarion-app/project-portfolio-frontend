@@ -63,6 +63,7 @@ export interface ProjectType {
   needs_re_add: boolean;
   location: LocationType | null;
   description: DescriptionType | null;
+  latest_change_note: ChangeNoteType | null;
   summary_pending: boolean;
   summary_pending_reason: SummaryPendingReasonType | null;
 }
@@ -72,6 +73,26 @@ export interface DescriptionType {
   text: string;
   produced_at: string | null;
   model: string | null;
+}
+
+/** What kind of change a note describes. */
+export type ChangeKind = 'commits' | 'branch_switched' | 'history_rewritten' | 'uncommitted' | 'files';
+
+/** A change note (`ChangeNoteResource`): plain text, when it was written, the period it covers and the model that wrote it. */
+export interface ChangeNoteType {
+  id: string;
+  text: string;
+  written_at: string | null;
+  period_start: string | null;
+  period_end: string | null;
+  model: string;
+  change_kind: ChangeKind;
+}
+
+/** One page of `GET projects/{id}/change-notes`, newest first; `next_cursor` is null on the last page. */
+export interface ChangeNoteListType {
+  data: ChangeNoteType[];
+  meta: { next_cursor: string | null };
 }
 
 export type SummaryPendingCode =

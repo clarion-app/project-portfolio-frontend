@@ -33,7 +33,7 @@ const NOTHING_CHOSEN = 'No analysis model is chosen on this node.';
 const SERVER_GONE = 'The chosen model server no longer exists on this node. Choose another.';
 const MODEL_NOT_LISTED = 'The chosen model is no longer listed on its server.';
 const HELP_LINE =
-  'Project material (README, manifests, top-level names and recent commit subjects) is sent only to the server and model chosen here. If that server redirects a request elsewhere, the request may follow it, so choose a server you trust.';
+  'Project material (README, manifests, top-level names, commit subjects, diff statistics and changed file names) is sent only to the server and model chosen here. If that server redirects a request elsewhere, the request may follow it, so choose a server you trust.';
 
 function show(
   initial: AnalysisSettingsType,
@@ -98,7 +98,7 @@ describe('Portfolio settings: what the node has', () => {
     show(settingsSet());
     expect(
       await screen.findByText(
-        "At most 7 descriptions per minute's run and 31 per day on this node. The node owner can change these in the node's configuration.",
+        "At most 7 model requests per minute's run and 31 per day on this node, for descriptions and change notes together. The node owner can change these in the node's configuration.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText(HELP_LINE)).toBeInTheDocument();
