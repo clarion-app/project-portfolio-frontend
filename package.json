@@ -41,6 +41,10 @@
         {
           "path": "/clarion-app/project-portfolio/projects/:id",
           "element": "<Project />"
+        },
+        {
+          "path": "/clarion-app/project-portfolio/settings",
+          "element": "<PortfolioSettings />"
         }
       ],
       "menu": {

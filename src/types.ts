@@ -62,11 +62,43 @@ export interface ProjectType {
   held_here: boolean;
   needs_re_add: boolean;
   location: LocationType | null;
+  description: DescriptionType | null;
+  summary_pending: boolean;
+  summary_pending_reason: SummaryPendingReasonType | null;
 }
+
+/** The shared description: plain text, when it was produced and by which model. */
+export interface DescriptionType {
+  text: string;
+  produced_at: string | null;
+  model: string | null;
+}
+
+export type SummaryPendingCode =
+  | 'assistant_unavailable'
+  | 'no_model'
+  | 'server_gone'
+  | 'limits_zero'
+  | 'in_progress'
+  | 'last_failed'
+  | 'server_backoff'
+  | 'once_a_day'
+  | 'daily_limit'
+  | 'waiting';
+
+/** Why a project held here is still waiting for a description; `eligible_at` only for `once_a_day`. */
+export interface SummaryPendingReasonType {
+  code: SummaryPendingCode;
+  message: string;
+  eligible_at?: string;
+}
+
+export type AnalysisModelMeta = 'set' | 'unset' | 'server_gone' | 'unavailable';
 
 export interface ProjectListMeta {
   node_id: string | null;
   adding_enabled: boolean;
+  analysis_model: AnalysisModelMeta;
 }
 
 export interface ProjectListType {
@@ -78,4 +110,45 @@ export interface ProjectListType {
 export interface RefusalBody {
   reason: string;
   message: string;
+}
+
+/** A model server the assistant knows on this node: id, name and model names only. */
+export interface ModelServerType {
+  id: string;
+  name: string;
+  models: string[];
+}
+
+/** This node's analysis model choice; `server_name` is null when the server is gone. */
+export interface AnalysisSettingType {
+  server_id: string;
+  server_name: string | null;
+  model: string;
+  changed_at: string | null;
+  server_exists: boolean;
+  model_listed: boolean;
+}
+
+/** The body of GET, PUT and DELETE `settings/analysis-model`. */
+export interface AnalysisSettingsType {
+  available: boolean;
+  setting: AnalysisSettingType | null;
+  servers: ModelServerType[];
+  limits: { per_run: number; per_day: number };
+  setup_sentence: string | null;
+}
+
+export type ModelTestState = 'queued' | 'running' | 'succeeded' | 'failed' | 'abandoned';
+
+/** The signed-in user's latest Test of a server and model on this node. */
+export interface ModelTestType {
+  id: string;
+  server_id: string;
+  server_name: string | null;
+  model: string;
+  state: ModelTestState;
+  message: string;
+  queued_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
 }

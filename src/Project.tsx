@@ -7,12 +7,14 @@ import {
   useRenameProjectMutation,
 } from './projectPortfolioApi';
 import { Badges } from './components/Badges';
+import { DescriptionSection } from './components/DescriptionSection';
 import { MoveHereField } from './components/MoveHereField';
 import { ProjectActions } from './components/ProjectActions';
 import { ProjectFacts } from './components/ProjectFacts';
 import { RemoveDialog } from './components/RemoveDialog';
 import {
   NEEDS_RE_ADD,
+  PORTFOLIO_PATH,
   formatTimestamp,
   nodeLabel,
   projectPollingInterval,
@@ -20,8 +22,6 @@ import {
   setupSentence,
 } from './components/formatting';
 import type { ProjectType } from './types';
-
-const PORTFOLIO_PATH = '/clarion-app/project-portfolio';
 
 const MOVE_INTRO = 'Move this project here: it will be checked from this node, and the other node will stop checking it.';
 const RE_ADD_INTRO = 'Give the directory on this node to resume checking it here.';
@@ -136,8 +136,10 @@ export function Project() {
     <div className="section">
       <h1 className="title">{project.name}</h1>
       <p className="mb-4">
-        <Badges project={project} />
+        <Badges project={project} showPending={false} />
       </p>
+
+      <DescriptionSection project={project} />
 
       <RenameForm project={project} />
 

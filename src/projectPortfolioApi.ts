@@ -1,12 +1,18 @@
 import { createApi } from '@reduxjs/toolkit/query/react';
 import { createBaseQuery } from '@clarion-app/frontend-base';
 import { backend } from './config';
-import type { ProjectListType, ProjectType } from './types';
+import type { AnalysisSettingsType, ModelTestType, ProjectListType, ProjectType } from './types';
+
+/** The server and model to save or test. */
+export interface AnalysisChoice {
+  server_id: string;
+  model: string;
+}
 
 export const projectPortfolioApi = createApi({
   reducerPath: 'clarion-app-project-portfolio-api',
   baseQuery: createBaseQuery({ routePrefix: '/api/clarion-app/project-portfolio', backendConfig: backend }),
-  tagTypes: ['Project'],
+  tagTypes: ['Project', 'Settings', 'ModelTest'],
   endpoints: (builder) => ({
     listProjects: builder.query<ProjectListType, void>({
       query: () => 'projects',
@@ -44,6 +50,27 @@ export const projectPortfolioApi = createApi({
       query: ({ id, path }) => ({ url: `projects/${id}/move`, method: 'POST', body: { path } }),
       invalidatesTags: ['Project'],
     }),
+    getAnalysisSettings: builder.query<AnalysisSettingsType, void>({
+      query: () => 'settings/analysis-model',
+      providesTags: ['Settings'],
+    }),
+    saveAnalysisModel: builder.mutation<AnalysisSettingsType, AnalysisChoice>({
+      query: (body) => ({ url: 'settings/analysis-model', method: 'PUT', body }),
+      // Saving changes why projects are pending.
+      invalidatesTags: ['Settings', 'Project'],
+    }),
+    clearAnalysisModel: builder.mutation<AnalysisSettingsType, void>({
+      query: () => ({ url: 'settings/analysis-model', method: 'DELETE' }),
+      invalidatesTags: ['Settings', 'Project'],
+    }),
+    testAnalysisModel: builder.mutation<ModelTestType, AnalysisChoice>({
+      query: (body) => ({ url: 'settings/analysis-model/test', method: 'POST', body }),
+      invalidatesTags: ['ModelTest'],
+    }),
+    getModelTest: builder.query<ModelTestType | null, void>({
+      query: () => 'settings/analysis-model/test',
+      providesTags: ['ModelTest'],
+    }),
   }),
 });
 
@@ -57,4 +84,9 @@ export const {
   useResumeProjectMutation,
   useRemoveProjectMutation,
   useMoveProjectMutation,
+  useGetAnalysisSettingsQuery,
+  useSaveAnalysisModelMutation,
+  useClearAnalysisModelMutation,
+  useTestAnalysisModelMutation,
+  useGetModelTestQuery,
 } = projectPortfolioApi;

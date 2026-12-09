@@ -12,6 +12,14 @@ export function ProjectRow({ project }: { project: ProjectType }) {
       {project.languages.length > 0 && <span className="has-text-grey is-size-7">{project.languages.join(', ')}</span>}
       <span className="is-size-7">Changed {formatRelative(project.last_change_at)}</span>
       <Badges project={project} />
+      {project.description && (
+        <p
+          className="is-size-7"
+          style={{ flexBasis: '100%', display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 3, overflow: 'hidden' }}
+        >
+          {project.description.text}
+        </p>
+      )}
     </li>
   );
 }

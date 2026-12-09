@@ -1,5 +1,8 @@
 import type { ActivityState, ProjectListMeta, ProjectType } from '../types';
 
+export const PORTFOLIO_PATH = '/clarion-app/project-portfolio';
+export const SETTINGS_PATH = '/clarion-app/project-portfolio/settings';
+
 /** The API's setup sentences (contracts/api.md), shown when adding is not enabled. */
 export const NODE_NOT_CONFIGURED =
   "This node has no node id yet, so it cannot hold projects. The node owner must finish the node's setup.";
@@ -67,9 +70,14 @@ export function checkPending(project: ProjectType | undefined): boolean {
   return new Date(location.last_checked_at).getTime() < new Date(location.check_requested_at).getTime();
 }
 
-/** Poll the Project screen every 5 s while a requested check is pending, otherwise every 30 s. */
+/** A description of this project is being written now. */
+export function describing(project: ProjectType | undefined): boolean {
+  return project?.summary_pending === true && project.summary_pending_reason?.code === 'in_progress';
+}
+
+/** Poll the Project screen every 5 s while a requested check is pending or a description is being written, otherwise every 30 s. */
 export function projectPollingInterval(project: ProjectType | undefined): number {
-  return checkPending(project) ? 5_000 : 30_000;
+  return checkPending(project) || describing(project) ? 5_000 : 30_000;
 }
 
 /** The `message` of a refusal body, from an RTK Query error. */

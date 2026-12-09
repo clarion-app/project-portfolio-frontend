@@ -42,6 +42,7 @@ const exportsOfIndex: Record<string, unknown> = await import('./index');
 const EXPECTED_ROUTES = [
   { path: '/clarion-app/project-portfolio', element: 'Portfolio' },
   { path: '/clarion-app/project-portfolio/projects/:id', element: 'Project' },
+  { path: '/clarion-app/project-portfolio/settings', element: 'PortfolioSettings' },
 ];
 
 const EXPECTED_MENU = [
@@ -68,7 +69,7 @@ function isApiSlice(value: unknown): value is { reducerPath: string; reducer: un
 }
 
 describe('manifest — routes', () => {
-  it('declares exactly the two routes, each with its element', () => {
+  it('declares exactly the three routes, each with its element', () => {
     expect(routes.map((r) => ({ path: r.path, element: componentNameFromElement(r.element) }))).toEqual(EXPECTED_ROUTES);
   });
 

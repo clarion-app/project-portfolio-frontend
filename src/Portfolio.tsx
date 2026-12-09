@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useListProjectsQuery } from './projectPortfolioApi';
 import { AddProjectField } from './components/AddProjectField';
+import { AnalysisBanner } from './components/AnalysisBanner';
 import { ProjectRow } from './components/ProjectRow';
-import { matchesSearch, setupSentence } from './components/formatting';
+import { SETTINGS_PATH, matchesSearch, setupSentence } from './components/formatting';
 import type { ProjectType } from './types';
 
 const GROUPS: { key: string; title: string; test: (p: ProjectType) => boolean }[] = [
@@ -32,7 +34,12 @@ export function Portfolio() {
 
   return (
     <div className="section">
-      <h1 className="title">Portfolio</h1>
+      <div className="is-flex is-justify-content-space-between is-align-items-baseline">
+        <h1 className="title">Portfolio</h1>
+        <Link to={SETTINGS_PATH}>Settings</Link>
+      </div>
+
+      <AnalysisBanner state={data?.meta.analysis_model} />
 
       <AddProjectField enabled={data?.meta.adding_enabled ?? false} disabledSentence={data ? setupSentence(data.meta) : null} />
 
