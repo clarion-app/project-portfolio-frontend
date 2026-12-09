@@ -3,7 +3,7 @@ import type { ActivityState, ProjectListMeta, ProjectType } from '../types';
 export const PORTFOLIO_PATH = '/clarion-app/project-portfolio';
 export const SETTINGS_PATH = '/clarion-app/project-portfolio/settings';
 
-/** The API's setup sentences (contracts/api.md), shown when adding is not enabled. */
+/** The API's setup sentences, shown when adding is not enabled. */
 export const NODE_NOT_CONFIGURED =
   "This node has no node id yet, so it cannot hold projects. The node owner must finish the node's setup.";
 export const NO_ALLOWED_LOCATIONS =
@@ -15,7 +15,7 @@ export function setupSentence(meta: ProjectListMeta | undefined): string {
   return meta?.node_id ? NO_ALLOWED_LOCATIONS : NODE_NOT_CONFIGURED;
 }
 
-/** The holding node by name, or the first 8 characters of its id (FR-034). */
+/** The holding node by name, or the first 8 characters of its id. */
 export function nodeLabel(project: ProjectType): string {
   return project.node_name ?? project.node_id.slice(0, 8);
 }
@@ -62,7 +62,7 @@ export function formatRelative(iso: string | null, now: Date = new Date()): stri
   return 'just now';
 }
 
-/** A check was asked for and has not finished yet (R15, U5). */
+/** A check was asked for and has not finished yet. */
 export function checkPending(project: ProjectType | undefined): boolean {
   const location = project?.location;
   if (!location?.check_requested_at) return false;

@@ -1,4 +1,4 @@
-/** The API's Project object (contracts/api.md, `ProjectResource`). */
+/** The API's Project object (`ProjectResource`). */
 
 export type ActivityState = 'active' | 'quiet' | 'dormant';
 

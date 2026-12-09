@@ -97,7 +97,7 @@ function ChangeDirectory({ project, enabled, disabledSentence }: { project: Proj
   );
 }
 
-/** One project: its facts, its directory and the actions this node can take (contracts/frontend.md). */
+/** One project: its facts, its directory and the actions this node can take. */
 export function Project() {
   const { id = '' } = useParams();
   const navigate = useNavigate();

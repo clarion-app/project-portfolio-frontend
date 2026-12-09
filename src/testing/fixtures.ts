@@ -1,6 +1,6 @@
 /**
  * Test support (excluded from the build): Project objects shaped exactly as
- * the API returns them (contracts/api.md), one factory per state the screens
+ * the API returns them, one factory per state the screens
  * distinguish.
  */
 import type {
