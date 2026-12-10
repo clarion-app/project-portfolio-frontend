@@ -9,14 +9,14 @@ import { fakeBackend } from './testing/fakeBackend';
 import { renderAtRoute } from './testing/renderWithStore';
 import { elsewhere, failed, project, OTHER_NODE } from './testing/fixtures';
 import { projectPollingInterval } from './components/formatting';
-import { Project } from './Project';
+import { PortfolioProject } from './Project';
 import type { ProjectType } from './types';
 
 const ROUTE = '/clarion-app/project-portfolio/projects/:id';
 
 function show(p: ProjectType) {
   fakeBackend.on('GET', `/projects/${p.id}`, { status: 200, data: p });
-  return renderAtRoute(<Project />, ROUTE, `/clarion-app/project-portfolio/projects/${p.id}`);
+  return renderAtRoute(<PortfolioProject />, ROUTE, `/clarion-app/project-portfolio/projects/${p.id}`);
 }
 
 describe('Project screen on the holding node', () => {
@@ -128,7 +128,7 @@ describe('Project screen on the holding node', () => {
   });
 
   it('shows "Project not found." for a 404', async () => {
-    renderAtRoute(<Project />, ROUTE, '/clarion-app/project-portfolio/projects/nope');
+    renderAtRoute(<PortfolioProject />, ROUTE, '/clarion-app/project-portfolio/projects/nope');
     expect(await screen.findByText('Project not found.')).toBeInTheDocument();
   });
 

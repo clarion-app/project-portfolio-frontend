@@ -100,7 +100,7 @@ function ChangeDirectory({ project, enabled, disabledSentence }: { project: Proj
 }
 
 /** One project: its facts, its directory and the actions this node can take. */
-export function Project() {
+export function PortfolioProject() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const [pollingInterval, setPollingInterval] = useState(30_000);

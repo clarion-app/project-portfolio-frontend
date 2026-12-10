@@ -7,7 +7,7 @@ vi.mock('@clarion-app/frontend-base', async () => (await import('./testing/fakeB
 import { fakeBackend } from './testing/fakeBackend';
 import { renderAtRoute } from './testing/renderWithStore';
 import { pullResult, pulling } from './testing/fixtures';
-import { Project } from './Project';
+import { PortfolioProject } from './Project';
 import type { ProjectType } from './types';
 
 /**
@@ -27,7 +27,7 @@ function nothingInjected() {
 
 async function showAndFind(p: ProjectType): Promise<HTMLElement> {
   fakeBackend.pullActions(p);
-  renderAtRoute(<Project />, '/clarion-app/project-portfolio/projects/:id', `/clarion-app/project-portfolio/projects/${p.id}`);
+  renderAtRoute(<PortfolioProject />, '/clarion-app/project-portfolio/projects/:id', `/clarion-app/project-portfolio/projects/${p.id}`);
   const region = await screen.findByRole('region', { name: 'Updates from its upstream' });
   await waitFor(() => expect(region.textContent).toContain(HOSTILE));
   return region;

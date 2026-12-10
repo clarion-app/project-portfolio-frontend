@@ -9,7 +9,7 @@ import { renderAtRoute } from './testing/renderWithStore';
 import { HOSTED_SERVER, listOf, modelTest, pendingReason, project, settingsSet } from './testing/fixtures';
 import { Portfolio } from './Portfolio';
 import { PortfolioSettings } from './PortfolioSettings';
-import { Project } from './Project';
+import { PortfolioProject } from './Project';
 
 /**
  * Descriptions, model names, server names, reason messages and test messages
@@ -45,7 +45,7 @@ describe('description text is plain text', () => {
 
   it('on the Project screen: text, model and reason message', async () => {
     fakeBackend.on('GET', `/projects/${hostileProject.id}`, { status: 200, data: hostileProject });
-    renderAtRoute(<Project />, '/clarion-app/project-portfolio/projects/:id', `/clarion-app/project-portfolio/projects/${hostileProject.id}`);
+    renderAtRoute(<PortfolioProject />, '/clarion-app/project-portfolio/projects/:id', `/clarion-app/project-portfolio/projects/${hostileProject.id}`);
     const region = await screen.findByRole('region', { name: /^description$/i });
     // The text and the reason message, each on its own.
     expect(within(region).getAllByText(HOSTILE)).toHaveLength(2);

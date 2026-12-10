@@ -8,14 +8,14 @@ vi.mock('@clarion-app/frontend-base', async () => (await import('./testing/fakeB
 import { fakeBackend } from './testing/fakeBackend';
 import { renderAtRoute } from './testing/renderWithStore';
 import { elsewhere, failed, listOf, project, THIS_NODE } from './testing/fixtures';
-import { Project } from './Project';
+import { PortfolioProject } from './Project';
 import type { ProjectType } from './types';
 
 const ROUTE = '/clarion-app/project-portfolio/projects/:id';
 
 function show(p: ProjectType) {
   fakeBackend.on('GET', `/projects/${p.id}`, { status: 200, data: p });
-  return renderAtRoute(<Project />, ROUTE, `/clarion-app/project-portfolio/projects/${p.id}`);
+  return renderAtRoute(<PortfolioProject />, ROUTE, `/clarion-app/project-portfolio/projects/${p.id}`);
 }
 
 const pathField = () => screen.findByRole('textbox', { name: /directory path on this node/i });

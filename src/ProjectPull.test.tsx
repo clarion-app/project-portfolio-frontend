@@ -20,7 +20,7 @@ import {
   pulling,
 } from './testing/fixtures';
 import { formatTimestamp, projectPollingInterval } from './components/formatting';
-import { Project } from './Project';
+import { PortfolioProject } from './Project';
 import type { ProjectType, PullStateCode } from './types';
 
 const ROUTE = '/clarion-app/project-portfolio/projects/:id';
@@ -30,7 +30,7 @@ const EARLIER_RESULT = pullMessage('up_to_date');
 /** Script `p` and its pull actions, and open its Project screen. */
 function show(p: ProjectType, refusals: Parameters<typeof fakeBackend.pullActions>[1] = {}) {
   fakeBackend.pullActions(p, refusals);
-  return renderAtRoute(<Project />, ROUTE, `/clarion-app/project-portfolio/projects/${p.id}`);
+  return renderAtRoute(<PortfolioProject />, ROUTE, `/clarion-app/project-portfolio/projects/${p.id}`);
 }
 
 function section() {
@@ -64,7 +64,7 @@ describe('Pull section: when it is shown', () => {
   it('shows no section for a plain project', async () => {
     const p = project({ kind: 'plain', git: null, plain: { newest_mtime: '2026-12-07T09:00:00Z' }, pull: null });
     fakeBackend.on('GET', `/projects/${p.id}`, { status: 200, data: p });
-    renderAtRoute(<Project />, ROUTE, `/clarion-app/project-portfolio/projects/${p.id}`);
+    renderAtRoute(<PortfolioProject />, ROUTE, `/clarion-app/project-portfolio/projects/${p.id}`);
     await screen.findByRole('button', { name: /check now/i });
     expect(screen.queryByRole('region', { name: SECTION })).toBeNull();
     expect(screen.queryByText(SECTION)).toBeNull();
@@ -73,7 +73,7 @@ describe('Pull section: when it is shown', () => {
   it('shows no section for a project held by another node', async () => {
     const p = elsewhere({ pull: null });
     fakeBackend.on('GET', `/projects/${p.id}`, { status: 200, data: p });
-    renderAtRoute(<Project />, ROUTE, `/clarion-app/project-portfolio/projects/${p.id}`);
+    renderAtRoute(<PortfolioProject />, ROUTE, `/clarion-app/project-portfolio/projects/${p.id}`);
     await screen.findByRole('button', { name: /move here/i });
     expect(screen.queryByRole('region', { name: SECTION })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Pull now' })).toBeNull();

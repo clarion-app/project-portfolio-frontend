@@ -40,7 +40,7 @@
         },
         {
           "path": "/clarion-app/project-portfolio/projects/:id",
-          "element": "<Project />"
+          "element": "<PortfolioProject />"
         },
         {
           "path": "/clarion-app/project-portfolio/settings",

@@ -18,7 +18,7 @@ import {
   project,
   withLatestNote,
 } from './testing/fixtures';
-import { Project } from './Project';
+import { PortfolioProject } from './Project';
 import type { ChangeKind, ChangeNoteType, ProjectType } from './types';
 
 const ROUTE = '/clarion-app/project-portfolio/projects/:id';
@@ -26,7 +26,7 @@ const ROUTE = '/clarion-app/project-portfolio/projects/:id';
 function show(p: ProjectType, list: ChangeNoteType[] = []) {
   fakeBackend.on('GET', `/projects/${p.id}`, { status: 200, data: p });
   fakeBackend.changeNotes(p.id, list);
-  return renderAtRoute(<Project />, ROUTE, `/clarion-app/project-portfolio/projects/${p.id}`);
+  return renderAtRoute(<PortfolioProject />, ROUTE, `/clarion-app/project-portfolio/projects/${p.id}`);
 }
 
 /** The Change notes section, labelled by its heading. */
@@ -143,7 +143,7 @@ describe('Project screen: the change notes', () => {
     const p = withLatestNote(changeNote());
     fakeBackend.on('GET', `/projects/${p.id}`, { status: 200, data: p });
     fakeBackend.on('GET', `/projects/${p.id}/change-notes`, { status: 500, data: { message: 'Server Error at 10.0.0.5' } });
-    renderAtRoute(<Project />, ROUTE, `/clarion-app/project-portfolio/projects/${p.id}`);
+    renderAtRoute(<PortfolioProject />, ROUTE, `/clarion-app/project-portfolio/projects/${p.id}`);
     const r = await region();
     expect(await within(r).findByText('Change notes could not be loaded.')).toBeInTheDocument();
     expect(within(r).queryByText('No change notes yet.')).toBeNull();

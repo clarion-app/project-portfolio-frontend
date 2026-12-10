@@ -8,7 +8,7 @@ import { fakeBackend } from './testing/fakeBackend';
 import { renderAtRoute } from './testing/renderWithStore';
 import { changeNote, listOf, noteTime, withLatestNote } from './testing/fixtures';
 import { Portfolio } from './Portfolio';
-import { Project } from './Project';
+import { PortfolioProject } from './Project';
 
 /**
  * Change note texts and model names reach the screens only as React text:
@@ -41,7 +41,7 @@ describe('change note text is plain text', () => {
   it('on the Project screen: the note text and its model', async () => {
     fakeBackend.on('GET', `/projects/${hostileProject.id}`, { status: 200, data: hostileProject });
     fakeBackend.changeNotes(hostileProject.id, [hostileNote]);
-    renderAtRoute(<Project />, '/clarion-app/project-portfolio/projects/:id', `/clarion-app/project-portfolio/projects/${hostileProject.id}`);
+    renderAtRoute(<PortfolioProject />, '/clarion-app/project-portfolio/projects/:id', `/clarion-app/project-portfolio/projects/${hostileProject.id}`);
     const region = await screen.findByRole('region', { name: /^change notes$/i });
     expect(await within(region).findByText(HOSTILE)).toBeInTheDocument();
     expect(within(region).getByText(`Written 2 hours ago by ${HOSTILE} · covers`, { exact: false })).toBeInTheDocument();

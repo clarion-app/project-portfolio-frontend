@@ -41,7 +41,7 @@ const exportsOfIndex: Record<string, unknown> = await import('./index');
 
 const EXPECTED_ROUTES = [
   { path: '/clarion-app/project-portfolio', element: 'Portfolio' },
-  { path: '/clarion-app/project-portfolio/projects/:id', element: 'Project' },
+  { path: '/clarion-app/project-portfolio/projects/:id', element: 'PortfolioProject' },
   { path: '/clarion-app/project-portfolio/settings', element: 'PortfolioSettings' },
 ];
 

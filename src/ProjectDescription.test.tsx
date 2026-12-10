@@ -17,7 +17,7 @@ import {
   pendingReason,
   project,
 } from './testing/fixtures';
-import { Project } from './Project';
+import { PortfolioProject } from './Project';
 import type { ProjectType, SummaryPendingCode } from './types';
 
 const ROUTE = '/clarion-app/project-portfolio/projects/:id';
@@ -25,7 +25,7 @@ const SETTINGS_PATH = '/clarion-app/project-portfolio/settings';
 
 function show(p: ProjectType) {
   fakeBackend.on('GET', `/projects/${p.id}`, { status: 200, data: p });
-  return renderAtRoute(<Project />, ROUTE, `/clarion-app/project-portfolio/projects/${p.id}`);
+  return renderAtRoute(<PortfolioProject />, ROUTE, `/clarion-app/project-portfolio/projects/${p.id}`);
 }
 
 /** The Description section, labelled by its heading. */

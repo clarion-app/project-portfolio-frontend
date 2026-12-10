@@ -8,7 +8,7 @@ import { fakeBackend } from './testing/fakeBackend';
 import { renderAtRoute } from './testing/renderWithStore';
 import { listOf, project } from './testing/fixtures';
 import { Portfolio } from './Portfolio';
-import { Project } from './Project';
+import { PortfolioProject } from './Project';
 
 /** Text from disk reaches the screens only as React text (FR-025, FC "Text from disk"). */
 const IMG = '<img src=x onerror=alert(1)>';
@@ -41,7 +41,7 @@ describe('text from disk is plain text', () => {
 
   it('on the Project screen', async () => {
     fakeBackend.on('GET', `/projects/${hostile.id}`, { status: 200, data: hostile });
-    const { container } = renderAtRoute(<Project />, '/clarion-app/project-portfolio/projects/:id', `/clarion-app/project-portfolio/projects/${hostile.id}`);
+    const { container } = renderAtRoute(<PortfolioProject />, '/clarion-app/project-portfolio/projects/:id', `/clarion-app/project-portfolio/projects/${hostile.id}`);
     expect(await screen.findByRole('heading', { name: IMG })).toBeInTheDocument();
     expect(screen.getByText(IMG + ' subject')).toBeInTheDocument();
     expect(screen.getByText(SCRIPT + '-branch')).toBeInTheDocument();

@@ -8,7 +8,7 @@ import { fakeBackend } from './testing/fakeBackend';
 import { renderAtRoute } from './testing/renderWithStore';
 import { elsewhere, listOf, project, pulling } from './testing/fixtures';
 import { Portfolio } from './Portfolio';
-import { Project } from './Project';
+import { PortfolioProject } from './Project';
 import type { ProjectType } from './types';
 
 /**
@@ -85,7 +85,7 @@ describe('Diverged badge on the Project screen', () => {
     const base = project();
     const p = pulling('diverged', { ahead: 1, behind: 3 }, { name: 'one-diverged', git: { ...base.git!, ahead: 0, behind: 0, diverged: true } });
     fakeBackend.pullActions(p);
-    renderAtRoute(<Project />, '/clarion-app/project-portfolio/projects/:id', `/clarion-app/project-portfolio/projects/${p.id}`);
+    renderAtRoute(<PortfolioProject />, '/clarion-app/project-portfolio/projects/:id', `/clarion-app/project-portfolio/projects/${p.id}`);
     await screen.findByRole('heading', { name: 'one-diverged' });
     const badge = screen.getByText(BADGE);
     expect(badge).toHaveAttribute('title', title(3, 1));
