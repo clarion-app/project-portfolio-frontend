@@ -46,6 +46,14 @@ export const projectPortfolioApi = createApi({
       query: (id) => ({ url: `projects/${id}/resume`, method: 'POST' }),
       invalidatesTags: ['Project'],
     }),
+    setPulling: builder.mutation<ProjectType, { id: string; enabled: boolean }>({
+      query: ({ id, enabled }) => ({ url: `projects/${id}/pulling`, method: 'PUT', body: { enabled } }),
+      invalidatesTags: ['Project'],
+    }),
+    pullNow: builder.mutation<ProjectType, string>({
+      query: (id) => ({ url: `projects/${id}/pull`, method: 'POST' }),
+      invalidatesTags: ['Project'],
+    }),
     removeProject: builder.mutation<null, string>({
       query: (id) => ({ url: `projects/${id}`, method: 'DELETE' }),
       invalidatesTags: ['Project', 'ChangeNote'],
@@ -88,6 +96,8 @@ export const {
   useCheckProjectMutation,
   usePauseProjectMutation,
   useResumeProjectMutation,
+  useSetPullingMutation,
+  usePullNowMutation,
   useRemoveProjectMutation,
   useMoveProjectMutation,
   useGetAnalysisSettingsQuery,

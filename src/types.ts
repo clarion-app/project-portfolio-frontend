@@ -20,6 +20,8 @@ export interface GitFactsType {
   last_commit_subject: string | null;
   commits_7d: number | null;
   commits_30d: number | null;
+  /** Ahead and behind both above 0 (on the holding node also after a pull found it diverged). */
+  diverged: boolean;
 }
 
 export interface PlainFactsType {
@@ -66,6 +68,50 @@ export interface ProjectType {
   latest_change_note: ChangeNoteType | null;
   summary_pending: boolean;
   summary_pending_reason: SummaryPendingReasonType | null;
+  /** Pulling on this node; null unless held here and a git repository. */
+  pull: PullType | null;
+}
+
+export type PullStateCode =
+  | 'never'
+  | 'queued'
+  | 'pulling'
+  | 'pulled'
+  | 'up_to_date'
+  | 'ahead'
+  | 'diverged'
+  | 'refused'
+  | 'failed'
+  | 'stopped'
+  | 'interrupted'
+  | 'off'
+  | 'off_node'
+  | 'paused'
+  | 'missing';
+
+/** The last pull's result: its code, its sentence, when, and whether a person must set something up on the node. */
+export interface PullResultType {
+  code: string;
+  message: string;
+  at: string;
+  needs_setup: boolean;
+}
+
+/** The Project resource's `pull` object. */
+export interface PullType {
+  node_enabled: boolean;
+  enabled: boolean;
+  interval_minutes: number;
+  state: PullStateCode;
+  state_message: string;
+  result: PullResultType | null;
+  commits: number | null;
+  ahead: number | null;
+  behind: number | null;
+  fetched_at: string | null;
+  next_attempt_at: string | null;
+  backing_off: boolean;
+  can_pull_now: boolean;
 }
 
 /** The shared description: plain text, when it was produced and by which model. */

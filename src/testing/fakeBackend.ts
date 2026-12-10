@@ -13,7 +13,7 @@
  * This module must not import the slice (it is loaded by the mock factory
  * the slice itself depends on).
  */
-import type { AnalysisSettingsType, ChangeNoteType, ModelTestState, ModelTestType } from '../types';
+import type { AnalysisSettingsType, ChangeNoteType, ModelTestState, ModelTestType, ProjectType, RefusalBody } from '../types';
 
 export interface FakeRequest {
   method: string;
@@ -60,6 +60,7 @@ class FakeBackend {
   private routes = new Map<string, Handler>();
   private notesByProject = new Map<string, ChangeNoteType[]>();
   private heldNotes = new Map<string, Array<() => void>>();
+  private heldReplies = new Map<string, Array<() => void>>();
 
   constructor() {
     this.applyDefaults();
@@ -70,6 +71,7 @@ class FakeBackend {
     this.routes.clear();
     this.notesByProject.clear();
     this.heldNotes.clear();
+    this.heldReplies.clear();
     this.applyDefaults();
   }
 
@@ -257,6 +259,70 @@ class FakeBackend {
     return { status: 200, data: { data: structuredClone(page), meta: { next_cursor: nextCursor } } };
   }
 
+  /**
+   * Script a git project held here and its two pull actions, answering the
+   * way `ProjectController::pulling()` / `pull()` do:
+   * - `GET projects/{id}` answers the project as the actions left it;
+   * - `PUT projects/{id}/pulling` refuses with `409 { reason, message }` when
+   *   `refusals.pulling` is given, with `422` when `enabled` is not a
+   *   boolean, else saves the switch and answers `200` with the project
+   *   (switched off: state `off`, no Pull now, no next attempt; switched
+   *   back on: the state it had before);
+   * - `POST projects/{id}/pull` refuses with `409` when `refusals.pull` is
+   *   given, else answers `202` with the project, `queued` unless a pull is
+   *   already queued or running (then unchanged).
+   */
+  pullActions(initial: ProjectType, refusals: { pulling?: RefusalBody; pull?: RefusalBody } = {}): { state: () => ProjectType } {
+    let current: ProjectType = structuredClone(initial);
+    let beforeOff: ProjectType['pull'] = null;
+    const id = initial.id;
+
+    this.on('GET', `/projects/${id}`, () => ({ status: 200, data: structuredClone(current) }));
+    this.on('PUT', `/projects/${id}/pulling`, (request) => {
+      if (refusals.pulling) return { status: 409, data: { ...refusals.pulling } };
+      const enabled = (request.body as { enabled?: unknown } | undefined)?.enabled;
+      if (typeof enabled !== 'boolean') {
+        return { status: 422, data: { message: 'The enabled field must be true or false.', errors: { enabled: ['The enabled field must be true or false.'] } } };
+      }
+      const pull = current.pull!;
+      if (!enabled && pull.enabled) {
+        beforeOff = pull;
+        current = {
+          ...current,
+          pull: { ...pull, enabled: false, state: 'off', state_message: 'Pulling is switched off for this project on this node.', next_attempt_at: null, can_pull_now: false },
+        };
+      } else if (enabled && !pull.enabled) {
+        current = { ...current, pull: { ...(beforeOff ?? pull), enabled: true } };
+      }
+      return { status: 200, data: structuredClone(current) };
+    });
+    this.on('POST', `/projects/${id}/pull`, () => {
+      if (refusals.pull) return { status: 409, data: { ...refusals.pull } };
+      const pull = current.pull!;
+      if (pull.state !== 'queued' && pull.state !== 'pulling') {
+        current = { ...current, pull: { ...pull, state: 'queued', state_message: 'A pull is waiting to start.', can_pull_now: false } };
+      }
+      return { status: 202, data: structuredClone(current) };
+    });
+
+    return { state: () => current };
+  }
+
+  /**
+   * Hold every reply to METHOD path until the returned function is called
+   * (to see the screen while that request runs); the reply is computed when
+   * released.
+   */
+  hold(method: string, path: string): () => void {
+    const key = `${method.toUpperCase()} ${path}`;
+    this.heldReplies.set(key, []);
+    return () => {
+      const waiting = this.heldReplies.get(key) ?? [];
+      this.heldReplies.delete(key);
+      waiting.forEach((release) => release());
+    };
+  }
+
   /** Script the reply to METHOD path (replaces any earlier one). */
   on(method: string, path: string, handler: Handler): this {
     this.routes.set(`${method.toUpperCase()} ${path}`, handler);
@@ -291,6 +357,14 @@ class FakeBackend {
     };
     this.requests.push(request);
 
+    const held = this.heldReplies.get(`${request.method} ${request.path}`);
+    if (held) {
+      return new Promise((resolve) => held.push(() => resolve(this.reply(request))));
+    }
+    return this.reply(request);
+  }
+
+  private reply(request: FakeRequest): HandleResult | Promise<HandleResult> {
     const handler = this.routes.get(`${request.method} ${request.path}`);
     const notesOf = request.method === 'GET' ? CHANGE_NOTES_PATH.exec(request.path)?.[1] : undefined;
     let reply: FakeReply;

@@ -12,6 +12,8 @@ import type {
   ModelTestState,
   ModelTestType,
   ProjectType,
+  PullStateCode,
+  PullType,
   SummaryPendingCode,
   SummaryPendingReasonType,
 } from '../types';
@@ -49,6 +51,7 @@ export function project(overrides: Partial<ProjectType> = {}): ProjectType {
       last_commit_subject: 'Fix parser',
       commits_7d: 4,
       commits_30d: 19,
+      diverged: false,
     },
     plain: null,
     file_count: 812,
@@ -69,6 +72,7 @@ export function project(overrides: Partial<ProjectType> = {}): ProjectType {
     latest_change_note: null,
     summary_pending: false,
     summary_pending_reason: null,
+    pull: null,
     ...overrides,
   };
 }
@@ -346,4 +350,169 @@ export function notePending(code: NotePendingCode, overrides: Partial<ProjectTyp
     summary_pending_reason: { code, message },
     ...overrides,
   });
+}
+
+/* ---- Pulling (`pull` of ProjectResource, PullState, PullReasons, ActionRefusal) ---- */
+
+/** The result codes' sentences, exactly as the API writes them; `{n}`, `{m}`, `{names}`, `{op}` and `{git}` are filled in by `pullMessage()`. */
+export const PULL_SENTENCES: Record<string, string> = {
+  pulled: 'Pulled {n} commit(s) from its upstream.',
+  up_to_date: 'Up to date with its upstream.',
+  ahead: 'Ahead of its upstream by {m} (local commits not pushed). Nothing to pull.',
+  diverged: 'Diverged from its upstream: behind {n}, ahead {m}. It needs you: Clarion only fast-forwards.',
+  uncommitted_in_way: 'Not pulled: uncommitted changes to files the update would change are in the way: {names}.',
+  local_file_in_way: 'Not pulled: a local file that is not committed is in the way of a file the update would create: {names}.',
+  filtered_files:
+    'Not pulled: the update changes files that use a content filter (such as Git LFS), and Clarion does not run filters.',
+  no_upstream: 'Not pulled: no upstream branch is set for the current branch.',
+  no_remote: 'Not pulled: this repository has no remote.',
+  detached: 'Not pulled: the head is detached, so there is no branch to update.',
+  unborn: 'Not pulled: the branch has no commits yet.',
+  operation_in_progress: 'Not pulled: a {op} is in progress in this repository.',
+  upstream_gone: 'Not pulled: the upstream branch no longer exists on the remote.',
+  shallow: 'Not pulled: the shallow history does not reach the update, and Clarion does not fetch more history.',
+  outside_allowed: 'Not pulled: the project path lies outside the locations this node allows.',
+  git_outside_allowed: "Not pulled: this repository's data lies outside the allowed locations.",
+  relocated: 'Not pulled: the project directory was moved or replaced by a link.',
+  directory_missing: 'Not pulled: the directory is missing.',
+  unreadable:
+    "Not pulled: that directory cannot be read. The operating system account that runs Clarion's background work needs read access to it.",
+  not_writable:
+    "Not pulled: the account Clarion's background work runs as cannot write to this directory. A person must give that account write access on this node.",
+  other_owner:
+    "Not pulled: git refuses this repository because it belongs to another account. A person must resolve the ownership on this node; Clarion does not override git's check.",
+  unsupported_remote:
+    "Not pulled: the remote's address type is not supported. Clarion pulls over https, http, ssh, git, or from a path inside the allowed locations.",
+  unsafe_config:
+    "Not pulled: this repository's own git settings name a remote helper, a partial clone, a bundle address, or network or credential settings, which Clarion will not use. A person must remove them on this node.",
+  git_missing: 'Not pulled: a program pulling needs (git, timeout, setsid or ssh) is not available on this node.',
+  credentials_missing:
+    'Not pulled: the remote asked for credentials, and the background account has none it can use without a prompt. A person must set up non-interactive git credentials for that account.',
+  credentials_refused:
+    "Not pulled: the remote refused the background account's credentials. A person must set up working non-interactive credentials for that account.",
+  ssh_key_refused:
+    "Not pulled: the remote refused the background account's ssh key. A person must give that account a key the remote accepts that needs no passphrase prompt (for example one held by its ssh agent).",
+  unknown_host_key:
+    "Not pulled: the remote's host key is not known to the background account. A person must add it to that account's known hosts; Clarion never accepts one itself.",
+  unreachable: 'Not pulled: the remote could not be reached.',
+  remote_timeout: 'Not pulled: the remote did not answer in time.',
+  remote_not_found: 'Not pulled: the remote repository was not found, or the background account may not read it.',
+  fetch_failed: 'Not pulled: the fetch failed: {git}',
+  update_failed: 'Not pulled: git could not fast-forward the branch, and nothing was changed: {git}',
+  pull_failed: 'Not pulled: the pull could not be completed. Nothing was changed.',
+  busy: 'Not pulled: another git program was working on this repository. Clarion tries again at the next interval.',
+  changed_meanwhile: 'Not pulled: the branch changed while Clarion was checking it. It tries again at the next interval.',
+  stopped: 'Not pulled: pulling was switched off, or the project paused, moved or removed, before the update.',
+  interrupted:
+    'The last pull was interrupted while it updated the branch or files. The repository may need your attention; Clarion will not pull it until it is consistent again.',
+};
+
+/** The codes whose result is flagged `needs_setup` (the API's "Setup" column). */
+export const PULL_SETUP_CODES = [
+  'unreadable',
+  'not_writable',
+  'other_owner',
+  'unsupported_remote',
+  'unsafe_config',
+  'git_missing',
+  'credentials_missing',
+  'credentials_refused',
+  'ssh_key_refused',
+  'unknown_host_key',
+];
+
+/** The state sentences (`state_message` of the states that are not a stored result). */
+export const PULL_STATE_SENTENCES = {
+  off_node: 'Pulling is turned off on this node by its configuration.',
+  off: 'Pulling is switched off for this project on this node.',
+  paused: 'Not pulled while the project is paused.',
+  missing: 'Not pulled while the directory is missing.',
+  queued: 'A pull is waiting to start.',
+  pulling: 'Pulling now.',
+  never: 'Not pulled yet. The first pull is due within the pull interval.',
+} as const;
+
+/** The 409 bodies of `PUT projects/{id}/pulling` and `POST projects/{id}/pull` (`ActionRefusal`). */
+export const PULL_REFUSALS = {
+  pulling_off_node: { reason: 'pulling_off_node', message: 'Pulling is turned off on this node by its configuration.' },
+  pulling_off: {
+    reason: 'pulling_off',
+    message: 'Pulling is switched off for this project on this node. Switch it on to pull.',
+  },
+  paused: { reason: 'paused', message: 'This project is paused. Resume it to check it.' },
+  missing: { reason: 'missing', message: "This project's directory is missing on this node, so it cannot be pulled." },
+  not_git: { reason: 'not_git', message: 'Only git repositories can be pulled.' },
+} as const;
+
+/** The Project screen's setup note, verbatim. */
+export const PULL_SETUP_NOTE =
+  "Pulling uses the git credentials of the account Clarion's background work runs as (its ssh keys and agent, and its own git credential helper; helpers that need a desktop keyring do not work there). Clarion keeps none of its own. That account needs write access to this directory, files a pull creates belong to it, and git refuses a repository owned by another account.";
+
+/** `code`'s sentence with its values filled in. */
+export function pullMessage(code: string, values: { n?: number; m?: number; names?: string; op?: string; git?: string } = {}): string {
+  return (PULL_SENTENCES[code] ?? '')
+    .replace('{n}', String(values.n ?? 2))
+    .replace('{m}', String(values.m ?? 1))
+    .replace('{names}', values.names ?? 'README.md')
+    .replace('{op}', values.op ?? 'merge')
+    .replace('{git}', values.git ?? 'fatal: unable to access the remote');
+}
+
+/** A `result` object as `PullState` builds it, an hour ago. */
+export function pullResult(code: string, message?: string, at: string = noteTime(1)): NonNullable<PullType['result']> {
+  return { code, message: message ?? pullMessage(code), at, needs_setup: PULL_SETUP_CODES.includes(code) };
+}
+
+/** The result code a state shows by default (the states that are a stored result). */
+const DEFAULT_RESULT: Partial<Record<PullStateCode, string>> = {
+  pulled: 'pulled',
+  up_to_date: 'up_to_date',
+  ahead: 'ahead',
+  diverged: 'diverged',
+  refused: 'no_upstream',
+  failed: 'unreachable',
+  stopped: 'busy',
+  interrupted: 'interrupted',
+};
+
+/** The states in which Pull now is not offered. */
+const NO_PULL_NOW: PullStateCode[] = ['off_node', 'off', 'paused', 'missing', 'queued', 'pulling'];
+
+/** An ISO instant `hours` after now, as `toIso8601String()` writes it. */
+export function hoursAhead(hours: number): string {
+  return new Date(Date.now() + hours * 3_600_000).toISOString().replace(/\.\d{3}Z$/, '+00:00');
+}
+
+/**
+ * A git project held here whose `pull` is in `state`, shaped as `PullState::of()`
+ * returns it: the result states carry their default result (overridable); the
+ * other states keep an earlier `up_to_date` result (none for `never`) and
+ * show their state sentence; `off_node` has `node_enabled` false, `off` has
+ * `enabled` false; `paused` and `missing` set the project's flags.
+ */
+export function pulling(state: PullStateCode, overrides: Partial<PullType> = {}, projectOverrides: Partial<ProjectType> = {}): ProjectType {
+  const resultCode = DEFAULT_RESULT[state] ?? (state === 'never' ? null : 'up_to_date');
+  const ahead = state === 'never' ? null : state === 'diverged' || state === 'ahead' ? 1 : 0;
+  const behind = state === 'never' ? null : state === 'diverged' ? 3 : 0;
+  const commits = state === 'pulled' ? 2 : null;
+  const values = { n: state === 'diverged' ? (behind ?? 0) : (commits ?? 0), m: ahead ?? 0 };
+  const result = resultCode === null ? null : pullResult(resultCode, pullMessage(resultCode, values));
+  const stateSentence = (PULL_STATE_SENTENCES as Record<string, string>)[state];
+  const pull: PullType = {
+    node_enabled: state !== 'off_node',
+    enabled: state !== 'off',
+    interval_minutes: 60,
+    state,
+    state_message: stateSentence ?? result?.message ?? '',
+    result,
+    commits,
+    ahead,
+    behind,
+    fetched_at: state === 'never' ? null : noteTime(1),
+    next_attempt_at: state === 'off' || state === 'off_node' ? null : hoursAhead(1),
+    backing_off: false,
+    can_pull_now: !NO_PULL_NOW.includes(state),
+    ...overrides,
+  };
+  return project({ paused: state === 'paused', missing: state === 'missing', pull, ...projectOverrides });
 }

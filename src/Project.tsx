@@ -12,6 +12,7 @@ import { DescriptionSection } from './components/DescriptionSection';
 import { MoveHereField } from './components/MoveHereField';
 import { ProjectActions } from './components/ProjectActions';
 import { ProjectFacts } from './components/ProjectFacts';
+import { PullSection } from './components/PullSection';
 import { RemoveDialog } from './components/RemoveDialog';
 import {
   NEEDS_RE_ADD,
@@ -151,6 +152,8 @@ export function Project() {
       {heldHere && <Location project={project} />}
 
       <ProjectFacts project={project} />
+
+      {heldHere && project.pull !== null && <PullSection project={project} />}
 
       <div className="buttons">
         {heldHere && <ProjectActions project={project} />}

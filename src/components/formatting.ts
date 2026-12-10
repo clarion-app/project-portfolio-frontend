@@ -75,9 +75,18 @@ export function describing(project: ProjectType | undefined): boolean {
   return project?.summary_pending === true && project.summary_pending_reason?.code === 'in_progress';
 }
 
-/** Poll the Project screen every 5 s while a requested check is pending or a description is being written, otherwise every 30 s. */
+/** A pull of this project is waiting to start or running now. */
+export function pullActive(project: ProjectType | undefined): boolean {
+  const state = project?.pull?.state;
+  return state === 'queued' || state === 'pulling';
+}
+
+/**
+ * Poll the Project screen every 5 s while a requested check is pending, a description is being
+ * written or a pull is queued or running, otherwise every 30 s.
+ */
 export function projectPollingInterval(project: ProjectType | undefined): number {
-  return checkPending(project) || describing(project) ? 5_000 : 30_000;
+  return checkPending(project) || describing(project) || pullActive(project) ? 5_000 : 30_000;
 }
 
 /** The `message` of a refusal body, from an RTK Query error. */
