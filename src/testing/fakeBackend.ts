@@ -13,7 +13,16 @@
  * This module must not import the slice (it is loaded by the mock factory
  * the slice itself depends on).
  */
-import type { AnalysisSettingsType, ChangeNoteType, ModelTestState, ModelTestType, ProjectType, RefusalBody } from '../types';
+import type {
+  AnalysisSettingsType,
+  ChangeNoteType,
+  LocationStatus,
+  ModelTestState,
+  ModelTestType,
+  NodeSettingsType,
+  ProjectType,
+  RefusalBody,
+} from '../types';
 
 export interface FakeRequest {
   method: string;
@@ -200,6 +209,75 @@ class FakeBackend {
     });
 
     return { state: () => settings, latestTest: () => latest };
+  }
+
+  /**
+   * Script `GET settings/node` and `POST settings/node/allowed-locations` as
+   * one node's state, answering the way `NodeSettingsController` does:
+   * - GET answers the settings body;
+   * - POST refuses with `422 { reason, message }` in the API's order
+   *   (`node_not_configured`, `location_invalid`, `location_listed`), else
+   *   appends the normalised path (surrounding U+0020 spaces trimmed, runs
+   *   of `/` collapsed, a trailing `/` dropped), makes the list's source
+   *   `settings`, stamps `changed_at` and answers the new body. A path's
+   *   status is `statusOf(path)` (by default `directory`).
+   * Every request is recorded (read them back with `calls()`).
+   */
+  nodeSettings(
+    initial: NodeSettingsType,
+    options: { statusOf?: (path: string) => LocationStatus } = {},
+  ): { state: () => NodeSettingsType } {
+    let settings: NodeSettingsType = structuredClone(initial);
+    const statusOf = options.statusOf ?? (() => 'directory' as LocationStatus);
+    const refuse = (reason: string, message: string): FakeReply => ({ status: 422, data: { reason, message } });
+    const normalise = (input: unknown): string | null => {
+      if (typeof input !== 'string') return null;
+      let path = input.replace(/^ +| +$/g, '').replace(/\/{2,}/g, '/');
+      if (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1);
+      if (!path.startsWith('/')) return null;
+      if (/[\u0000-\u001f\u007f-\u009f]/.test(path)) return null;
+      if (path.split('/').some((segment) => segment === '.' || segment === '..')) return null;
+      if (new TextEncoder().encode(path).length > 4096) return null;
+      return path;
+    };
+    // Any 64 hex characters do as the key: the screen treats it as opaque.
+    const keyOf = (path: string): string =>
+      Array.from(new TextEncoder().encode(path.padEnd(32, '#')))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('')
+        .slice(0, 64);
+
+    this.on('GET', '/settings/node', () => ({ status: 200, data: structuredClone(settings) }));
+    this.on('POST', '/settings/node/allowed-locations', (request) => {
+      if (!settings.node_configured) {
+        return refuse(
+          'node_not_configured',
+          "This node has no node id yet, so its portfolio settings cannot be changed here. The node owner must finish the node's setup.",
+        );
+      }
+      const path = normalise((request.body as { path?: unknown } | undefined)?.path);
+      if (path === null) {
+        return refuse(
+          'location_invalid',
+          'Enter the full path of a directory, starting with a slash, with no single-dot or double-dot parts and no control characters, at most 4,096 bytes.',
+        );
+      }
+      if (settings.allowed_locations.locations.some((l) => l.path === path)) {
+        return refuse('location_listed', 'That location is already in the list.');
+      }
+      settings = {
+        ...settings,
+        changed_at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+        allowed_locations: {
+          ...settings.allowed_locations,
+          source: 'settings',
+          locations: [...settings.allowed_locations.locations, { key: keyOf(path), path, status: statusOf(path), whole_disk: path === '/' }],
+        },
+      };
+      return { status: 200, data: structuredClone(settings) };
+    });
+
+    return { state: () => settings };
   }
 
   /**

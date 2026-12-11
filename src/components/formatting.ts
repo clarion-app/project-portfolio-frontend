@@ -7,7 +7,7 @@ export const SETTINGS_PATH = '/clarion-app/project-portfolio/settings';
 export const NODE_NOT_CONFIGURED =
   "This node has no node id yet, so it cannot hold projects. The node owner must finish the node's setup.";
 export const NO_ALLOWED_LOCATIONS =
-  'No locations are allowed on this node yet. The node owner must set PROJECT_PORTFOLIO_ALLOWED_ROOTS before projects can be added.';
+  'No allowed location on this node exists yet. Add one under Allowed locations on the Portfolio settings screen before adding projects.';
 export const NEEDS_RE_ADD =
   "This node no longer has this project's directory on record. Add the same path again to resume checking.";
 

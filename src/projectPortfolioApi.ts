@@ -1,7 +1,14 @@
 import { createApi } from '@reduxjs/toolkit/query/react';
 import { createBaseQuery } from '@clarion-app/frontend-base';
 import { backend } from './config';
-import type { AnalysisSettingsType, ChangeNoteListType, ModelTestType, ProjectListType, ProjectType } from './types';
+import type {
+  AnalysisSettingsType,
+  ChangeNoteListType,
+  ModelTestType,
+  NodeSettingsType,
+  ProjectListType,
+  ProjectType,
+} from './types';
 
 /** The server and model to save or test. */
 export interface AnalysisChoice {
@@ -9,10 +16,16 @@ export interface AnalysisChoice {
   model: string;
 }
 
+/** An allowed location to add; `confirm_whole_disk` only after the whole-disk warning. */
+export interface AllowedLocationAdd {
+  path: string;
+  confirm_whole_disk?: boolean;
+}
+
 export const projectPortfolioApi = createApi({
   reducerPath: 'clarion-app-project-portfolio-api',
   baseQuery: createBaseQuery({ routePrefix: '/api/clarion-app/project-portfolio', backendConfig: backend }),
-  tagTypes: ['Project', 'Settings', 'ModelTest', 'ChangeNote'],
+  tagTypes: ['Project', 'Settings', 'ModelTest', 'ChangeNote', 'NodeSettings'],
   endpoints: (builder) => ({
     listProjects: builder.query<ProjectListType, void>({
       query: () => 'projects',
@@ -83,6 +96,15 @@ export const projectPortfolioApi = createApi({
       query: () => 'settings/analysis-model/test',
       providesTags: ['ModelTest'],
     }),
+    getNodeSettings: builder.query<NodeSettingsType, void>({
+      query: () => 'settings/node',
+      providesTags: ['NodeSettings'],
+    }),
+    addAllowedLocation: builder.mutation<NodeSettingsType, AllowedLocationAdd>({
+      query: (body) => ({ url: 'settings/node/allowed-locations', method: 'POST', body }),
+      // Whether projects can be added depends on the list.
+      invalidatesTags: ['NodeSettings', 'Project'],
+    }),
   }),
 });
 
@@ -105,4 +127,6 @@ export const {
   useClearAnalysisModelMutation,
   useTestAnalysisModelMutation,
   useGetModelTestQuery,
+  useGetNodeSettingsQuery,
+  useAddAllowedLocationMutation,
 } = projectPortfolioApi;

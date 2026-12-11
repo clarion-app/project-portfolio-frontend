@@ -8,7 +8,8 @@ import { screen, waitFor } from '@testing-library/react';
 /**
  * <PortfolioSettings /> through the route package.json declares for it: the
  * host renders a route element with no props, so the component must take
- * none, must still render its screen, and must load the node's setting.
+ * none, must still render its screen, and must load the node's analysis
+ * model setting and its node settings.
  */
 
 vi.mock('./config', async () => (await import('./testing/fakeBackend')).configMock());
@@ -16,7 +17,7 @@ vi.mock('@clarion-app/frontend-base', async () => (await import('./testing/fakeB
 
 import { fakeBackend } from './testing/fakeBackend';
 import { renderAtRoute } from './testing/renderWithStore';
-import { settingsSet } from './testing/fixtures';
+import { allowedLocation, nodeSettings, settingsSet } from './testing/fixtures';
 
 const exportsOfIndex: Record<string, unknown> = await import('./index');
 
@@ -50,5 +51,16 @@ describe('PortfolioSettings via its declared route', () => {
     expect(screen.getByRole('heading', { name: /^portfolio settings$/i })).toBeInTheDocument();
     await waitFor(() => expect(fakeBackend.calls('GET', '/settings/analysis-model').length).toBeGreaterThan(0));
     expect(await screen.findByText(/^Analysis model: Hosted · gpt-4\.1-mini, changed /)).toBeInTheDocument();
+  });
+
+  it('renders the Node settings section with no props and loads the node settings', async () => {
+    fakeBackend.analysisSettings(settingsSet());
+    fakeBackend.nodeSettings(nodeSettings({ allowed_locations: { source: 'settings', max: 100, locations: [allowedLocation('/srv/code')] } }));
+    const { path: routePath, component: PortfolioSettings } = settingsRoute();
+    renderAtRoute(<PortfolioSettings />, routePath);
+
+    expect(await screen.findByRole('heading', { level: 2, name: /^node settings$/i })).toBeInTheDocument();
+    await waitFor(() => expect(fakeBackend.calls('GET', '/settings/node').length).toBeGreaterThan(0));
+    expect(await screen.findByText('/srv/code')).toBeInTheDocument();
   });
 });

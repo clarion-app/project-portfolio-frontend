@@ -11,6 +11,7 @@ import type {
   ModelServerType,
   ModelTestState,
   ModelTestType,
+  NodeSettingsType,
   ProjectType,
   PullStateCode,
   PullType,
@@ -515,4 +516,82 @@ export function pulling(state: PullStateCode, overrides: Partial<PullType> = {},
     ...overrides,
   };
   return project({ paused: state === 'paused', missing: state === 'missing', pull, ...projectOverrides });
+}
+
+/* ---- Node settings (NodeSettingsResource) ---- */
+
+/** The API's new add/move sentences (`no_allowed_locations`, `outside_allowed`). */
+export const NO_ALLOWED_LOCATIONS_SENTENCE =
+  'No allowed location on this node exists yet. Add one under Allowed locations on the Portfolio settings screen before adding projects.';
+export const OUTSIDE_ALLOWED_SENTENCE =
+  'That path lies outside the locations this node allows. They are listed under Allowed locations on the Portfolio settings screen.';
+
+/** `NodeSettingRefusal`: each reason with its fixed sentence. */
+export const NODE_SETTING_REFUSALS = {
+  node_not_configured: {
+    reason: 'node_not_configured',
+    message: "This node has no node id yet, so its portfolio settings cannot be changed here. The node owner must finish the node's setup.",
+  },
+  location_invalid: {
+    reason: 'location_invalid',
+    message:
+      'Enter the full path of a directory, starting with a slash, with no single-dot or double-dot parts and no control characters, at most 4,096 bytes.',
+  },
+  location_listed: { reason: 'location_listed', message: 'That location is already in the list.' },
+  too_many_locations: { reason: 'too_many_locations', message: 'At most 100 allowed locations can be saved on this node.' },
+  confirm_whole_disk: {
+    reason: 'confirm_whole_disk',
+    message: 'This location is the root directory, so it allows the whole disk. Confirm to save it.',
+  },
+  configured_locations_unsavable: {
+    reason: 'configured_locations_unsavable',
+    message: "A location in the node's configuration cannot be saved here. The node owner must correct the node's configuration first.",
+  },
+  location_not_listed: { reason: 'location_not_listed', message: 'That location is no longer in the list.' },
+} as const;
+
+/** A 64-hex key standing in for sha256 of the entry (the screen treats it as opaque). */
+export function locationKey(path: string): string {
+  let hex = '';
+  for (let i = 0; hex.length < 64; i += 1) {
+    hex += ((path.charCodeAt(i % Math.max(path.length, 1)) || 0) + i).toString(16).padStart(2, '0');
+  }
+  return hex.slice(0, 64);
+}
+
+/** One allowed location as the API shows it. */
+export function allowedLocation(
+  path: string,
+  status: 'directory' | 'not_found' | 'not_directory' = 'directory',
+): NodeSettingsType['allowed_locations']['locations'][number] {
+  return { key: locationKey(path), path, status, whole_disk: path === '/' };
+}
+
+/**
+ * This node's settings as `GET settings/node` answers them: by default
+ * nothing saved, no location allowed, the built-in defaults, all from the
+ * node's configuration.
+ */
+export function nodeSettings(overrides: Partial<NodeSettingsType> = {}): NodeSettingsType {
+  return {
+    node_configured: true,
+    setup_sentence: null,
+    changed_at: null,
+    allowed_locations: { source: 'configuration', max: 100, locations: [] },
+    pull_enabled: { value: true, source: 'configuration' },
+    pull_interval_minutes: { value: 60, source: 'configuration', min: 60, max: 525600 },
+    scan_interval_minutes: { value: 15, source: 'configuration', min: 1, max: 525600 },
+    requests_per_run: { value: 20, source: 'configuration', min: 0, max: 1000000 },
+    requests_per_day: { value: 200, source: 'configuration', min: 0, max: 1000000 },
+    ...overrides,
+  };
+}
+
+/** A node with no node id: values from configuration, the setup sentence, nothing changeable. */
+export function nodeSettingsNoNode(overrides: Partial<NodeSettingsType> = {}): NodeSettingsType {
+  return nodeSettings({
+    node_configured: false,
+    setup_sentence: NODE_SETTING_REFUSALS.node_not_configured.message,
+    ...overrides,
+  });
 }

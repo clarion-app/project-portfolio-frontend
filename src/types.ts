@@ -219,3 +219,59 @@ export interface ModelTestType {
   started_at: string | null;
   finished_at: string | null;
 }
+
+/* ---- Node settings (`GET settings/node`) ---- */
+
+/** `settings`: saved on the Portfolio settings screen; `configuration`: the node's configuration or the built-in default. */
+export type SettingSource = 'settings' | 'configuration';
+
+/** An allowed location as judged on this node now. */
+export type LocationStatus = 'directory' | 'not_found' | 'not_directory';
+
+export type ScalarSettingName =
+  | 'pull_enabled'
+  | 'pull_interval_minutes'
+  | 'scan_interval_minutes'
+  | 'requests_per_run'
+  | 'requests_per_day';
+
+export type NodeSettingName = ScalarSettingName | 'allowed_locations';
+
+/** One allowed location; `key` is opaque (it identifies the entry in removal requests). */
+export interface AllowedLocationType {
+  key: string;
+  path: string;
+  status: LocationStatus;
+  whole_disk: boolean;
+}
+
+export interface BooleanSettingType {
+  value: boolean;
+  source: SettingSource;
+}
+
+export interface NumberSettingType {
+  value: number;
+  source: SettingSource;
+  min: number;
+  max: number;
+}
+
+/** This node's portfolio settings in effect, each with its source. */
+export interface NodeSettingsType {
+  node_configured: boolean;
+  setup_sentence: string | null;
+  changed_at: string | null;
+  allowed_locations: { source: SettingSource; max: number; locations: AllowedLocationType[] };
+  pull_enabled: BooleanSettingType;
+  pull_interval_minutes: NumberSettingType;
+  scan_interval_minutes: NumberSettingType;
+  requests_per_run: NumberSettingType;
+  requests_per_day: NumberSettingType;
+}
+
+/** How many of this node's projects only this location allows. */
+export interface LocationRemovalType {
+  key: string;
+  affected_projects: number;
+}

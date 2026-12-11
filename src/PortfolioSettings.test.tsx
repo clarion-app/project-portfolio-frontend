@@ -10,11 +10,15 @@ import { renderAtRoute } from './testing/renderWithStore';
 import {
   HOSTED_SERVER,
   LOCAL_SERVER,
+  NODE_SETTING_REFUSALS,
   NO_SERVERS_SENTENCE,
   REFUSALS,
   TEST_MESSAGES,
   UNAVAILABLE_SENTENCE,
+  allowedLocation,
   modelTest,
+  nodeSettings,
+  nodeSettingsNoNode,
   settingsModelNotListed,
   settingsNoServers,
   settingsServerGone,
@@ -23,7 +27,7 @@ import {
   settingsUnset,
 } from './testing/fixtures';
 import { PortfolioSettings } from './PortfolioSettings';
-import type { AnalysisSettingsType, ModelTestState, ModelTestType } from './types';
+import type { AnalysisSettingsType, ModelTestState, ModelTestType, NodeSettingsType } from './types';
 
 const ROUTE = '/clarion-app/project-portfolio/settings';
 const SETTINGS = '/settings/analysis-model';
@@ -259,5 +263,165 @@ describe('Portfolio settings: Test', () => {
     fakeBackend.on('POST', TEST, { status: 422, data: REFUSALS.unknown_server });
     await userEvent.click(await screen.findByRole('button', { name: /^test$/i }));
     expect(await screen.findByText(REFUSALS.unknown_server.message)).toBeInTheDocument();
+  });
+});
+
+/* ---- Node settings: allowed locations ---- */
+
+const NODE = '/settings/node';
+const LOCATIONS = '/settings/node/allowed-locations';
+const NO_LOCATIONS = 'No locations are allowed on this node.';
+const SOURCE_SETTINGS = 'Set on this screen';
+const SOURCE_CONFIGURATION = "From the node's configuration";
+const STATUS_LABELS = {
+  directory: 'Found',
+  not_found: 'Not found on this node',
+  not_directory: 'Not a directory on this node',
+} as const;
+
+function showNode(initial: NodeSettingsType, analysis: AnalysisSettingsType | null = settingsSet()) {
+  if (analysis) fakeBackend.analysisSettings(analysis);
+  const backend = fakeBackend.nodeSettings(initial);
+  const rendered = renderAtRoute(<PortfolioSettings />, ROUTE);
+  return { ...rendered, backend };
+}
+
+/** The Node settings section, once its heading is shown. */
+async function nodeSection(): Promise<HTMLElement> {
+  const heading = await screen.findByRole('heading', { level: 2, name: /^node settings$/i });
+  const section = heading.closest('section') ?? heading.parentElement;
+  expect(section, 'the Node settings heading sits in its own section').not.toBeNull();
+  return section as HTMLElement;
+}
+
+const addField = () => screen.findByRole('textbox', { name: /^add a location$/i });
+const addButton = () => screen.getByRole('button', { name: /^add$/i });
+
+describe('Portfolio settings: Node settings, allowed locations', () => {
+  beforeEach(() => fakeBackend.reset());
+
+  it('shows the Node settings section with its Allowed locations subheading below the Analysis model section', async () => {
+    showNode(nodeSettings());
+    const node = await screen.findByRole('heading', { level: 2, name: /^node settings$/i });
+    const analysis = screen.getByRole('heading', { level: 2, name: /^analysis model$/i });
+    expect(analysis.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 3, name: /^allowed locations$/i })).toBeInTheDocument();
+    await waitFor(() => expect(fakeBackend.calls('GET', NODE).length).toBeGreaterThan(0));
+  });
+
+  it('says when no location is allowed', async () => {
+    showNode(nodeSettings());
+    const section = await nodeSection();
+    expect(await within(section).findByText(NO_LOCATIONS)).toBeInTheDocument();
+  });
+
+  it('lists each location with its path as plain text and its status', async () => {
+    showNode(
+      nodeSettings({
+        allowed_locations: {
+          source: 'settings',
+          max: 100,
+          locations: [
+            allowedLocation('/home/me/projects', 'directory'),
+            allowedLocation('/mnt/archive', 'not_found'),
+            allowedLocation('/home/me/notes.txt', 'not_directory'),
+          ],
+        },
+      }),
+    );
+    const section = await nodeSection();
+    for (const [path, label] of [
+      ['/home/me/projects', STATUS_LABELS.directory],
+      ['/mnt/archive', STATUS_LABELS.not_found],
+      ['/home/me/notes.txt', STATUS_LABELS.not_directory],
+    ]) {
+      const entry = (await within(section).findByText(path)).closest('li') ?? (await within(section).findByText(path)).parentElement!;
+      expect(within(entry as HTMLElement).getByText(label)).toBeInTheDocument();
+    }
+    expect(within(section).queryByText(NO_LOCATIONS)).toBeNull();
+    expect(within(section).queryByRole('link', { name: '/home/me/projects' })).toBeNull();
+  });
+
+  it('labels a list saved on this screen', async () => {
+    showNode(nodeSettings({ allowed_locations: { source: 'settings', max: 100, locations: [allowedLocation('/srv/code')] } }));
+    const section = await nodeSection();
+    expect(await within(section).findByText(SOURCE_SETTINGS)).toBeInTheDocument();
+    expect(within(section).queryByText(SOURCE_CONFIGURATION)).toBeNull();
+  });
+
+  it("labels a list from the node's configuration", async () => {
+    showNode(nodeSettings({ allowed_locations: { source: 'configuration', max: 100, locations: [allowedLocation('/srv/code')] } }));
+    const section = await nodeSection();
+    expect((await within(section).findAllByText(SOURCE_CONFIGURATION)).length).toBeGreaterThan(0);
+  });
+
+  it('adds a location with a POST of the typed path, then shows it in the list', async () => {
+    showNode(nodeSettings());
+    const field = await addField();
+    await userEvent.type(field, '/srv/code');
+    await userEvent.click(addButton());
+
+    await waitFor(() => expect(fakeBackend.calls('POST', LOCATIONS)).toHaveLength(1));
+    expect(fakeBackend.calls('POST', LOCATIONS)[0].body).toEqual({ path: '/srv/code' });
+    const section = await nodeSection();
+    expect(await within(section).findByText('/srv/code')).toBeInTheDocument();
+    expect(within(section).queryByText(NO_LOCATIONS)).toBeNull();
+    expect(await within(section).findByText(SOURCE_SETTINGS)).toBeInTheDocument();
+  });
+
+  it('shows an add refusal under the field and adds nothing', async () => {
+    showNode(nodeSettings({ allowed_locations: { source: 'settings', max: 100, locations: [allowedLocation('/srv/code')] } }));
+    await userEvent.type(await addField(), '/srv/code/');
+    await userEvent.click(addButton());
+
+    expect(await screen.findByText(NODE_SETTING_REFUSALS.location_listed.message)).toBeInTheDocument();
+    expect(fakeBackend.calls('POST', LOCATIONS)).toHaveLength(1);
+    const section = await nodeSection();
+    expect(within(section).getAllByText('/srv/code')).toHaveLength(1);
+  });
+
+  it('shows a refused invalid path verbatim', async () => {
+    showNode(nodeSettings());
+    fakeBackend.on('POST', LOCATIONS, { status: 422, data: NODE_SETTING_REFUSALS.location_invalid });
+    await userEvent.type(await addField(), 'relative/path');
+    await userEvent.click(addButton());
+
+    expect(await screen.findByText(NODE_SETTING_REFUSALS.location_invalid.message)).toBeInTheDocument();
+    expect(fakeBackend.calls('POST', LOCATIONS)[0].body).toEqual({ path: 'relative/path' });
+  });
+
+  it('shows the section when the analysis settings cannot be loaded', async () => {
+    fakeBackend.on('GET', SETTINGS, { status: 500, data: { message: 'Server Error' } });
+    showNode(nodeSettings({ allowed_locations: { source: 'settings', max: 100, locations: [allowedLocation('/srv/code')] } }), null);
+
+    expect(await screen.findByText('The settings could not be loaded.')).toBeInTheDocument();
+    const section = await nodeSection();
+    expect(await within(section).findByText('/srv/code')).toBeInTheDocument();
+    expect(await addField()).toBeInTheDocument();
+  });
+
+  it('shows the section when the assistant is not installed', async () => {
+    showNode(nodeSettings(), settingsUnavailable());
+
+    expect(await screen.findByText(UNAVAILABLE_SENTENCE)).toBeInTheDocument();
+    const section = await nodeSection();
+    expect(await within(section).findByText(NO_LOCATIONS)).toBeInTheDocument();
+    expect(await addField()).toBeInTheDocument();
+  });
+
+  it('without a node id shows the setup sentence and the values read only', async () => {
+    showNode(nodeSettingsNoNode({ allowed_locations: { source: 'configuration', max: 100, locations: [allowedLocation('/srv/code')] } }));
+    const section = await nodeSection();
+
+    expect(await within(section).findByText(NODE_SETTING_REFUSALS.node_not_configured.message)).toBeInTheDocument();
+    expect(within(section).getByText('/srv/code')).toBeInTheDocument();
+    expect(within(section).queryByRole('textbox', { name: /add a location/i })).toBeNull();
+    expect(within(section).queryByRole('button', { name: /^add$/i })).toBeNull();
+  });
+
+  it('names no configuration variable anywhere on the screen', async () => {
+    showNode(nodeSettings({ allowed_locations: { source: 'configuration', max: 100, locations: [allowedLocation('/srv/code', 'not_found')] } }));
+    await within(await nodeSection()).findByText('/srv/code');
+    expect(document.body.textContent ?? '').not.toMatch(/PROJECT_PORTFOLIO_/);
   });
 });

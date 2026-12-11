@@ -7,7 +7,7 @@ vi.mock('@clarion-app/frontend-base', async () => (await import('./testing/fakeB
 
 import { fakeBackend } from './testing/fakeBackend';
 import { renderAtRoute } from './testing/renderWithStore';
-import { elsewhere, failed, listOf, project, OTHER_NODE } from './testing/fixtures';
+import { elsewhere, failed, listOf, project, NO_ALLOWED_LOCATIONS_SENTENCE, OTHER_NODE, OUTSIDE_ALLOWED_SENTENCE } from './testing/fixtures';
 import { Portfolio } from './Portfolio';
 
 const PATH = '/clarion-app/project-portfolio';
@@ -136,7 +136,7 @@ describe('Portfolio screen', () => {
   });
 
   it('shows an add refusal sentence verbatim and keeps the typed path', async () => {
-    const sentence = 'That path lies outside the locations this node allows. The node owner sets them in PROJECT_PORTFOLIO_ALLOWED_ROOTS.';
+    const sentence = OUTSIDE_ALLOWED_SENTENCE;
     fakeBackend.on('POST', '/projects', { status: 422, data: { reason: 'outside_allowed', message: sentence } });
     show([]);
     await screen.findByText(/no projects yet/i); // the list (and its meta) has loaded
@@ -151,9 +151,10 @@ describe('Portfolio screen', () => {
 
   it('disables adding with the setup sentence when adding is not enabled', async () => {
     show([], false);
-    expect(await screen.findByText(/PROJECT_PORTFOLIO_ALLOWED_ROOTS/)).toBeInTheDocument();
+    expect(await screen.findByText(NO_ALLOWED_LOCATIONS_SENTENCE)).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: /directory path/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /add project/i })).toBeDisabled();
+    expect(document.body.textContent ?? '').not.toMatch(/PROJECT_PORTFOLIO_/);
   });
 
   it('polls the list every 30 seconds', async () => {

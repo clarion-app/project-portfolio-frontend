@@ -8,6 +8,7 @@ import {
   useTestAnalysisModelMutation,
 } from './projectPortfolioApi';
 import { PORTFOLIO_PATH, formatRelative, refusalMessage } from './components/formatting';
+import { NodeSettingsSection } from './components/NodeSettingsSection';
 import type { AnalysisSettingType, AnalysisSettingsType, ModelTestType } from './types';
 
 const NOTHING_CHOSEN = 'No analysis model is chosen on this node.';
@@ -190,7 +191,7 @@ function Controls({ settings }: { settings: AnalysisSettingsType }) {
   );
 }
 
-/** This node's analysis model: choose, save, clear and test it. */
+/** This node's analysis model (choose, save, clear and test it) and its node settings. */
 export function PortfolioSettings() {
   const { data: settings, isLoading, isError } = useGetAnalysisSettingsQuery();
 
@@ -213,6 +214,8 @@ export function PortfolioSettings() {
           </p>
         </>
       )}
+
+      <NodeSettingsSection />
     </div>
   );
 }

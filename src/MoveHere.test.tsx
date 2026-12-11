@@ -7,7 +7,7 @@ vi.mock('@clarion-app/frontend-base', async () => (await import('./testing/fakeB
 
 import { fakeBackend } from './testing/fakeBackend';
 import { renderAtRoute } from './testing/renderWithStore';
-import { elsewhere, failed, listOf, project, THIS_NODE } from './testing/fixtures';
+import { elsewhere, failed, listOf, NO_ALLOWED_LOCATIONS_SENTENCE, OUTSIDE_ALLOWED_SENTENCE, project, THIS_NODE } from './testing/fixtures';
 import { PortfolioProject } from './Project';
 import type { ProjectType } from './types';
 
@@ -67,9 +67,22 @@ describe('Move here', () => {
   it('is disabled with the setup sentence when adding is not enabled', async () => {
     fakeBackend.on('GET', '/projects', listOf([], false));
     show(elsewhere());
-    expect(await screen.findByText(/PROJECT_PORTFOLIO_ALLOWED_ROOTS/)).toBeInTheDocument();
+    expect(await screen.findByText(NO_ALLOWED_LOCATIONS_SENTENCE)).toBeInTheDocument();
     expect(await pathField()).toBeDisabled();
     expect(screen.getByRole('button', { name: /^move here$/i })).toBeDisabled();
+    expect(document.body.textContent ?? '').not.toMatch(/PROJECT_PORTFOLIO_/);
+  });
+
+  it('shows the outside-allowed refusal verbatim', async () => {
+    const p = elsewhere({ name: 'alpha' });
+    fakeBackend.on('POST', `/projects/${p.id}/move`, { status: 422, data: { reason: 'outside_allowed', message: OUTSIDE_ALLOWED_SENTENCE } });
+    show(p);
+
+    await userEvent.type(await pathField(), '/etc/elsewhere');
+    await userEvent.click(screen.getByRole('button', { name: /^move here$/i }));
+
+    expect(await screen.findByText(OUTSIDE_ALLOWED_SENTENCE)).toBeInTheDocument();
+    expect(document.body.textContent ?? '').not.toMatch(/PROJECT_PORTFOLIO_/);
   });
 });
 
