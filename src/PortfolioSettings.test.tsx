@@ -702,3 +702,304 @@ describe('Portfolio settings: Node settings, pulling, checks and model requests'
     expect((line.textContent ?? '').length).toBeLessThanOrEqual(255);
   });
 });
+
+/* ---- Node settings: the whole disk, removing a location, resetting the list ---- */
+
+const WHOLE_DISK_PROMPT =
+  'This allows the whole disk: every directory on this node can be added as a project. Allow the whole disk?';
+const GENERIC_FAILURE = 'Something went wrong. Try again.';
+
+function removalPrompt(n: number): string {
+  return n === 1
+    ? "1 of this node's projects lies under this location and under no other allowed location. They keep their records and will be refused at their next check. Remove it?"
+    : `${n} of this node's projects lie under this location and under no other allowed location. They keep their records and will be refused at their next check. Remove it?`;
+}
+
+function showLocations(
+  initial: NodeSettingsType,
+  options: Parameters<typeof fakeBackend.nodeSettings>[1] = {},
+) {
+  fakeBackend.analysisSettings(settingsSet());
+  const backend = fakeBackend.nodeSettings(initial, options);
+  const rendered = renderAtRoute(<PortfolioSettings />, ROUTE);
+  return { ...rendered, backend };
+}
+
+/** The confirmation holding `text`: the smallest element around it that also holds a Cancel button. */
+function confirmationOf(text: HTMLElement): HTMLElement {
+  let node: HTMLElement | null = text;
+  while (node) {
+    if (within(node).queryByRole('button', { name: /^cancel$/i })) return node;
+    node = node.parentElement;
+  }
+  throw new Error('no Cancel button around the confirmation');
+}
+
+/** The list entry showing `path`, with its Remove button. */
+async function entryOf(path: string): Promise<HTMLElement> {
+  const section = await nodeSection();
+  const text = await within(section).findByText(path);
+  return (text.closest('li') ?? text.parentElement) as HTMLElement;
+}
+
+const removeIn = (entry: HTMLElement) => within(entry).getByRole('button', { name: /^remove$/i });
+
+const savedList = (...paths: string[]): Partial<NodeSettingsType> => ({
+  allowed_locations: { source: 'settings', max: 100, locations: paths.map((p) => allowedLocation(p)) },
+});
+
+const removalCalls = () => fakeBackend.requests.filter((r) => r.method === 'GET' && /\/removal$/.test(r.path));
+const removeCalls = () =>
+  fakeBackend.requests.filter((r) => r.method === 'DELETE' && r.path.startsWith(`${LOCATIONS}/`));
+
+describe('Portfolio settings: Node settings, the whole disk', () => {
+  beforeEach(() => fakeBackend.reset());
+
+  it.each(['/', '//', '/ ', '///', ' / '])('warns before any request when %j is typed', async (typed) => {
+    showLocations(nodeSettings());
+    await userEvent.type(await addField(), typed);
+    await userEvent.click(addButton());
+
+    expect(await screen.findByText(WHOLE_DISK_PROMPT)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^allow the whole disk$/i })).toBeInTheDocument();
+    expect(fakeBackend.calls('POST', LOCATIONS)).toHaveLength(0);
+  });
+
+  it('does not warn for "/ /" and sends it as typed', async () => {
+    showLocations(nodeSettings());
+    await userEvent.type(await addField(), '/ /');
+    await userEvent.click(addButton());
+
+    await waitFor(() => expect(fakeBackend.calls('POST', LOCATIONS)).toHaveLength(1));
+    expect(fakeBackend.calls('POST', LOCATIONS)[0].body).toEqual({ path: '/ /' });
+    expect(screen.queryByText(WHOLE_DISK_PROMPT)).toBeNull();
+  });
+
+  it('allowing the whole disk sends the path with confirm_whole_disk', async () => {
+    showLocations(nodeSettings());
+    await userEvent.type(await addField(), '//');
+    await userEvent.click(addButton());
+    await userEvent.click(within(confirmationOf(await screen.findByText(WHOLE_DISK_PROMPT))).getByRole('button', { name: /^allow the whole disk$/i }));
+
+    await waitFor(() => expect(fakeBackend.calls('POST', LOCATIONS)).toHaveLength(1));
+    expect(fakeBackend.calls('POST', LOCATIONS)[0].body).toEqual({ path: '//', confirm_whole_disk: true });
+    expect(await within(await nodeSection()).findByText('/')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(WHOLE_DISK_PROMPT)).toBeNull());
+  });
+
+  it('Cancel sends nothing', async () => {
+    showLocations(nodeSettings());
+    await userEvent.type(await addField(), '/');
+    await userEvent.click(addButton());
+    await userEvent.click(within(confirmationOf(await screen.findByText(WHOLE_DISK_PROMPT))).getByRole('button', { name: /^cancel$/i }));
+
+    await waitFor(() => expect(screen.queryByText(WHOLE_DISK_PROMPT)).toBeNull());
+    expect(fakeBackend.calls('POST', LOCATIONS)).toHaveLength(0);
+    expect(within(await nodeSection()).getByText(NO_LOCATIONS)).toBeInTheDocument();
+  });
+
+  it('shows the warning when the server answers confirm_whole_disk, and resends confirmed', async () => {
+    showLocations(nodeSettings(), { resolvesToRoot: (path) => path === '/srv/to-root' });
+    await userEvent.type(await addField(), '/srv/to-root');
+    await userEvent.click(addButton());
+
+    expect(await screen.findByText(WHOLE_DISK_PROMPT)).toBeInTheDocument();
+    expect(fakeBackend.calls('POST', LOCATIONS)).toHaveLength(1);
+    expect(fakeBackend.calls('POST', LOCATIONS)[0].body).toEqual({ path: '/srv/to-root' });
+    expect(screen.queryByText(NODE_SETTING_REFUSALS.confirm_whole_disk.message)).toBeNull();
+
+    await userEvent.click(within(confirmationOf(screen.getByText(WHOLE_DISK_PROMPT))).getByRole('button', { name: /^allow the whole disk$/i }));
+
+    await waitFor(() => expect(fakeBackend.calls('POST', LOCATIONS)).toHaveLength(2));
+    expect(fakeBackend.calls('POST', LOCATIONS)[1].body).toEqual({ path: '/srv/to-root', confirm_whole_disk: true });
+    expect(await within(await nodeSection()).findByText('/srv/to-root')).toBeInTheDocument();
+  });
+
+  it('Cancel after the server asks sends nothing more', async () => {
+    showLocations(nodeSettings(), { resolvesToRoot: (path) => path === '/srv/to-root' });
+    await userEvent.type(await addField(), '/srv/to-root');
+    await userEvent.click(addButton());
+    await userEvent.click(within(confirmationOf(await screen.findByText(WHOLE_DISK_PROMPT))).getByRole('button', { name: /^cancel$/i }));
+
+    await waitFor(() => expect(screen.queryByText(WHOLE_DISK_PROMPT)).toBeNull());
+    expect(fakeBackend.calls('POST', LOCATIONS)).toHaveLength(1);
+    expect(within(await nodeSection()).queryByText('/srv/to-root')).toBeNull();
+  });
+});
+
+describe('Portfolio settings: Node settings, removing a location', () => {
+  beforeEach(() => fakeBackend.reset());
+
+  it('shows a Remove button next to each location', async () => {
+    showLocations(nodeSettings(savedList('/srv/code', '/mnt/archive')));
+    for (const path of ['/srv/code', '/mnt/archive']) {
+      expect(removeIn(await entryOf(path))).toBeInTheDocument();
+    }
+  });
+
+  it('asks for the count first, then removes on confirm', async () => {
+    const { backend } = showLocations(nodeSettings(savedList('/srv/code', '/mnt/archive')), { affected: () => 2 });
+    const key = backend.state().allowed_locations.locations[0].key;
+    await userEvent.click(removeIn(await entryOf('/srv/code')));
+
+    const prompt = await screen.findByText(removalPrompt(2));
+    expect(removalCalls().map((r) => r.path)).toEqual([`${LOCATIONS}/${key}/removal`]);
+    expect(removeCalls()).toHaveLength(0);
+
+    await userEvent.click(within(confirmationOf(prompt)).getByRole('button', { name: /^remove$/i }));
+
+    await waitFor(() => expect(removeCalls().map((r) => r.path)).toEqual([`${LOCATIONS}/${key}`]));
+    const section = await nodeSection();
+    await waitFor(() => expect(within(section).queryByText('/srv/code')).toBeNull());
+    expect(within(section).getByText('/mnt/archive')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(removalPrompt(2))).toBeNull());
+  });
+
+  it('says "1 of this node\'s projects lies" for one project', async () => {
+    showLocations(nodeSettings(savedList('/srv/code')), { affected: () => 1 });
+    await userEvent.click(removeIn(await entryOf('/srv/code')));
+
+    expect(await screen.findByText(removalPrompt(1))).toBeInTheDocument();
+  });
+
+  it('says "0 of this node\'s projects lie" when none is affected', async () => {
+    showLocations(nodeSettings(savedList('/srv/code')), { affected: () => 0 });
+    await userEvent.click(removeIn(await entryOf('/srv/code')));
+
+    expect(await screen.findByText(removalPrompt(0))).toBeInTheDocument();
+  });
+
+  it('Cancel sends nothing, and the count is asked again the next time', async () => {
+    let affected = 3;
+    showLocations(nodeSettings(savedList('/srv/code')), { affected: () => affected });
+    await userEvent.click(removeIn(await entryOf('/srv/code')));
+    await userEvent.click(within(confirmationOf(await screen.findByText(removalPrompt(3)))).getByRole('button', { name: /^cancel$/i }));
+
+    await waitFor(() => expect(screen.queryByText(removalPrompt(3))).toBeNull());
+    expect(removeCalls()).toHaveLength(0);
+    expect(within(await nodeSection()).getByText('/srv/code')).toBeInTheDocument();
+
+    affected = 4;
+    await userEvent.click(removeIn(await entryOf('/srv/code')));
+    expect(await screen.findByText(removalPrompt(4))).toBeInTheDocument();
+    expect(removalCalls()).toHaveLength(2);
+    expect(removeCalls()).toHaveLength(0);
+  });
+
+  it('shows a refused count next to the location, opens no confirmation and removes nothing', async () => {
+    const { backend } = showLocations(nodeSettings(savedList('/srv/code')), { affected: () => 2 });
+    const key = backend.state().allowed_locations.locations[0].key;
+    fakeBackend.on('GET', `${LOCATIONS}/${key}/removal`, { status: 422, data: NODE_SETTING_REFUSALS.location_not_listed });
+    const entry = await entryOf('/srv/code');
+    await userEvent.click(removeIn(entry));
+
+    expect(await screen.findByText(NODE_SETTING_REFUSALS.location_not_listed.message)).toBeInTheDocument();
+    expect(screen.queryByText(/of this node's projects/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^cancel$/i })).toBeNull();
+    expect(removeCalls()).toHaveLength(0);
+  });
+
+  it('shows the generic message when the count cannot be fetched, opens no confirmation and removes nothing', async () => {
+    const { backend } = showLocations(nodeSettings(savedList('/srv/code')), { affected: () => 2 });
+    const key = backend.state().allowed_locations.locations[0].key;
+    fakeBackend.on('GET', `${LOCATIONS}/${key}/removal`, { status: 500, data: { message_text: 'Server Error' } });
+    await userEvent.click(removeIn(await entryOf('/srv/code')));
+
+    expect(await screen.findByText(GENERIC_FAILURE)).toBeInTheDocument();
+    expect(screen.queryByText(/of this node's projects/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^cancel$/i })).toBeNull();
+    expect(removeCalls()).toHaveLength(0);
+  });
+
+  it('shows a refused removal under the list', async () => {
+    const { backend } = showLocations(nodeSettings(savedList('/srv/code')), { affected: () => 2 });
+    const key = backend.state().allowed_locations.locations[0].key;
+    fakeBackend.on('DELETE', `${LOCATIONS}/${key}`, { status: 422, data: NODE_SETTING_REFUSALS.configured_locations_unsavable });
+    await userEvent.click(removeIn(await entryOf('/srv/code')));
+    await userEvent.click(within(confirmationOf(await screen.findByText(removalPrompt(2)))).getByRole('button', { name: /^remove$/i }));
+
+    expect(await screen.findByText(NODE_SETTING_REFUSALS.configured_locations_unsavable.message)).toBeInTheDocument();
+    expect(removeCalls()).toHaveLength(1);
+    expect(within(await nodeSection()).getByText('/srv/code')).toBeInTheDocument();
+  });
+
+  it('without a node id shows no Remove button', async () => {
+    showLocations(nodeSettingsNoNode(savedList('/srv/code')));
+    const entry = await entryOf('/srv/code');
+    expect(within(entry).queryByRole('button', { name: /^remove$/i })).toBeNull();
+  });
+
+  it('keeps the confirmations within 255 characters and names no configuration', async () => {
+    showLocations(nodeSettings(savedList('/srv/code')), { affected: () => 1000000 });
+    await userEvent.click(removeIn(await entryOf('/srv/code')));
+    const removal = await screen.findByText(removalPrompt(1000000));
+    for (const element of [removal]) {
+      expect((element.textContent ?? '').length, element.textContent ?? '').toBeLessThanOrEqual(255);
+    }
+    expect(document.body.textContent ?? '').not.toMatch(/PROJECT_PORTFOLIO_/);
+    expect(document.body.textContent ?? '').not.toMatch(/by its configuration/);
+    await userEvent.click(within(confirmationOf(removal)).getByRole('button', { name: /^cancel$/i }));
+
+    await userEvent.type(await addField(), '/');
+    await userEvent.click(addButton());
+    const wholeDisk = await screen.findByText(WHOLE_DISK_PROMPT);
+    expect((wholeDisk.textContent ?? '').length).toBeLessThanOrEqual(255);
+    expect(document.body.textContent ?? '').not.toMatch(/PROJECT_PORTFOLIO_/);
+  });
+});
+
+describe('Portfolio settings: Node settings, resetting the allowed locations', () => {
+  beforeEach(() => fakeBackend.reset());
+
+  /** The Reset button between the "Allowed locations" subheading and the next one. */
+  async function listResets(): Promise<HTMLElement[]> {
+    const section = await nodeSection();
+    const start = await within(section).findByRole('heading', { level: 3, name: /^allowed locations$/i });
+    const next = within(section)
+      .queryAllByRole('heading', { level: 3 })
+      .find((h) => start.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING);
+    return within(section)
+      .queryAllByRole('button', { name: /^reset$/i })
+      .filter((el) => start.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)
+      .filter((el) => !next || el.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING);
+  }
+
+  it('shows Reset for a list saved on this screen', async () => {
+    showLocations(nodeSettings(savedList('/srv/code')));
+    await entryOf('/srv/code');
+    expect(await listResets()).toHaveLength(1);
+  });
+
+  it("shows no Reset for a list from the node's configuration", async () => {
+    showLocations(nodeSettings({ allowed_locations: { source: 'configuration', max: 100, locations: [allowedLocation('/srv/code')] } }));
+    await entryOf('/srv/code');
+    expect(await listResets()).toHaveLength(0);
+  });
+
+  it('shows Reset for a saved empty list', async () => {
+    showLocations(nodeSettings({ allowed_locations: { source: 'settings', max: 100, locations: [] } }));
+    expect(await within(await nodeSection()).findByText(NO_LOCATIONS)).toBeInTheDocument();
+    expect(await listResets()).toHaveLength(1);
+  });
+
+  it("resets the list with a DELETE and shows the node's configured list again", async () => {
+    showLocations(nodeSettings(savedList('/srv/code')), { configuredLocations: [allowedLocation('/srv/configured')] });
+    await entryOf('/srv/code');
+    const [reset] = await listResets();
+    await userEvent.click(reset);
+
+    await waitFor(() => expect(fakeBackend.calls('DELETE', '/settings/node/allowed_locations')).toHaveLength(1));
+    expect(removeCalls()).toHaveLength(0);
+    const section = await nodeSection();
+    expect(await within(section).findByText('/srv/configured')).toBeInTheDocument();
+    expect(within(section).queryByText('/srv/code')).toBeNull();
+    await waitFor(async () => expect(await locationSourceLabels(section)).toEqual([SOURCE_CONFIGURATION]));
+    expect(await listResets()).toHaveLength(0);
+  });
+
+  it('without a node id shows no Reset for a saved list', async () => {
+    showLocations(nodeSettingsNoNode(savedList('/srv/code')));
+    await entryOf('/srv/code');
+    expect(await listResets()).toHaveLength(0);
+  });
+});

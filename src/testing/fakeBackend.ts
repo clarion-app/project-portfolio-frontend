@@ -68,6 +68,7 @@ export interface UserChannelHandler {
 class FakeBackend {
   requests: FakeRequest[] = [];
   private routes = new Map<string, Handler>();
+  private patternRoutes: Array<{ method: string; pattern: RegExp; handler: Handler }> = [];
   private notesByProject = new Map<string, ChangeNoteType[]>();
   private heldNotes = new Map<string, Array<() => void>>();
   private heldReplies = new Map<string, Array<() => void>>();
@@ -79,6 +80,7 @@ class FakeBackend {
   reset(): void {
     this.requests = [];
     this.routes.clear();
+    this.patternRoutes = [];
     this.notesByProject.clear();
     this.heldNotes.clear();
     this.heldReplies.clear();
@@ -218,11 +220,20 @@ class FakeBackend {
    * one node's state, answering the way `NodeSettingsController` does:
    * - GET answers the settings body;
    * - POST refuses with `422 { reason, message }` in the API's order
-   *   (`node_not_configured`, `location_invalid`, `location_listed`), else
-   *   appends the normalised path (surrounding U+0020 spaces trimmed, runs
-   *   of `/` collapsed, a trailing `/` dropped), makes the list's source
-   *   `settings`, stamps `changed_at` and answers the new body. A path's
-   *   status is `statusOf(path)` (by default `directory`);
+   *   (`node_not_configured`, `location_invalid`, `location_listed`,
+   *   `too_many_locations`, `confirm_whole_disk` for `/` or a path
+   *   `resolvesToRoot(path)` unless the body carries
+   *   `confirm_whole_disk: true`), else appends the normalised path
+   *   (surrounding U+0020 spaces trimmed, runs of `/` collapsed, a trailing
+   *   `/` dropped), makes the list's source `settings`, stamps `changed_at`
+   *   and answers the new body. A path's status is `statusOf(path)` (by
+   *   default `directory`);
+   * - GET `allowed-locations/{key}/removal` refuses `node_not_configured`,
+   *   then `location_not_listed` for a key not in the list, else answers
+   *   `{ key, affected_projects }` with `affected(path)` (by default 0),
+   *   asked at the time of each request;
+   * - DELETE `allowed-locations/{key}` refuses the same way, else removes
+   *   the entry, makes the list's source `settings` and answers the body;
    * - PUT (the five scalars) refuses `node_not_configured`, then the
    *   setting's own sentence for anything but a JSON boolean (pulling) or a
    *   JSON integer / ASCII-digit string within the bounds (numbers); else
@@ -238,6 +249,8 @@ class FakeBackend {
     initial: NodeSettingsType,
     options: {
       statusOf?: (path: string) => LocationStatus;
+      resolvesToRoot?: (path: string) => boolean;
+      affected?: (path: string) => number;
       configured?: Partial<Record<ScalarSettingName, boolean | number>>;
       configuredLocations?: NodeSettingsType['allowed_locations']['locations'];
     } = {},
@@ -280,13 +293,20 @@ class FakeBackend {
       if (settings.allowed_locations.locations.some((l) => l.path === path)) {
         return refuse('location_listed', 'That location is already in the list.');
       }
+      if (settings.allowed_locations.locations.length >= settings.allowed_locations.max) {
+        return refuse('too_many_locations', 'At most 100 allowed locations can be saved on this node.');
+      }
+      const wholeDisk = path === '/' || (options.resolvesToRoot?.(path) ?? false);
+      if (wholeDisk && (request.body as { confirm_whole_disk?: unknown }).confirm_whole_disk !== true) {
+        return refuse('confirm_whole_disk', 'This location is the root directory, so it allows the whole disk. Confirm to save it.');
+      }
       settings = {
         ...settings,
         changed_at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
         allowed_locations: {
           ...settings.allowed_locations,
           source: 'settings',
-          locations: [...settings.allowed_locations.locations, { key: keyOf(path), path, status: statusOf(path), whole_disk: path === '/' }],
+          locations: [...settings.allowed_locations.locations, { key: keyOf(path), path, status: statusOf(path), whole_disk: wholeDisk }],
         },
       };
       return { status: 200, data: structuredClone(settings) };
@@ -360,6 +380,31 @@ class FakeBackend {
         ...settings,
         changed_at: stamp(),
         allowed_locations: { ...settings.allowed_locations, source: 'configuration', locations: structuredClone(configuredLocations) },
+      };
+      return { status: 200, data: structuredClone(settings) };
+    });
+
+    const notListed = (): FakeReply => refuse('location_not_listed', 'That location is no longer in the list.');
+    const listed = (key: string) => settings.allowed_locations.locations.find((l) => l.key === key);
+    this.onPattern('GET', /^\/settings\/node\/allowed-locations\/[^/]+\/removal$/, (request) => {
+      if (!settings.node_configured) return notConfigured();
+      const key = request.path.split('/')[4];
+      const location = listed(key);
+      if (!location) return notListed();
+      return { status: 200, data: { key, affected_projects: options.affected?.(location.path) ?? 0 } };
+    });
+    this.onPattern('DELETE', /^\/settings\/node\/allowed-locations\/[^/]+$/, (request) => {
+      if (!settings.node_configured) return notConfigured();
+      const key = request.path.split('/')[4];
+      if (!listed(key)) return notListed();
+      settings = {
+        ...settings,
+        changed_at: stamp(),
+        allowed_locations: {
+          ...settings.allowed_locations,
+          source: 'settings',
+          locations: settings.allowed_locations.locations.filter((l) => l.key !== key),
+        },
       };
       return { status: 200, data: structuredClone(settings) };
     });
@@ -494,6 +539,15 @@ class FakeBackend {
     return this;
   }
 
+  /**
+   * Script the reply to METHOD on every path matching `pattern` (for a path
+   * holding an id). A reply scripted with `on()` for the exact path wins.
+   */
+  onPattern(method: string, pattern: RegExp, handler: Handler): this {
+    this.patternRoutes.push({ method: method.toUpperCase(), pattern, handler });
+    return this;
+  }
+
   calls(method: string, path: string): FakeRequest[] {
     return this.requests.filter((r) => r.method === method.toUpperCase() && r.path === path);
   }
@@ -530,7 +584,9 @@ class FakeBackend {
   }
 
   private reply(request: FakeRequest): HandleResult | Promise<HandleResult> {
-    const handler = this.routes.get(`${request.method} ${request.path}`);
+    const handler =
+      this.routes.get(`${request.method} ${request.path}`) ??
+      this.patternRoutes.find((r) => r.method === request.method && r.pattern.test(request.path))?.handler;
     const notesOf = request.method === 'GET' ? CHANGE_NOTES_PATH.exec(request.path)?.[1] : undefined;
     let reply: FakeReply;
     if (handler) {

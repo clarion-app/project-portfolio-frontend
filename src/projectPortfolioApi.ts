@@ -4,6 +4,7 @@ import { backend } from './config';
 import type {
   AnalysisSettingsType,
   ChangeNoteListType,
+  LocationRemovalType,
   ModelTestType,
   NodeSettingName,
   NodeSettingsType,
@@ -116,6 +117,16 @@ export const projectPortfolioApi = createApi({
       // Whether projects can be added depends on the list.
       invalidatesTags: ['NodeSettings', 'Project'],
     }),
+    getLocationRemoval: builder.query<LocationRemovalType, string>({
+      query: (key) => `settings/node/allowed-locations/${key}/removal`,
+      // The count is asked anew before every removal, never taken from a cache.
+      keepUnusedDataFor: 0,
+      forceRefetch: () => true,
+    }),
+    removeAllowedLocation: builder.mutation<NodeSettingsType, string>({
+      query: (key) => ({ url: `settings/node/allowed-locations/${key}`, method: 'DELETE' }),
+      invalidatesTags: ['NodeSettings', 'Project'],
+    }),
   }),
 });
 
@@ -142,4 +153,6 @@ export const {
   useSaveNodeSettingMutation,
   useResetNodeSettingMutation,
   useAddAllowedLocationMutation,
+  useLazyGetLocationRemovalQuery,
+  useRemoveAllowedLocationMutation,
 } = projectPortfolioApi;
