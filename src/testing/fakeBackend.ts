@@ -22,6 +22,7 @@ import type {
   NodeSettingsType,
   ProjectType,
   RefusalBody,
+  ScalarSettingName,
 } from '../types';
 
 export interface FakeRequest {
@@ -212,7 +213,8 @@ class FakeBackend {
   }
 
   /**
-   * Script `GET settings/node` and `POST settings/node/allowed-locations` as
+   * Script `GET settings/node`, `POST settings/node/allowed-locations`,
+   * `PUT settings/node/{setting}` and `DELETE settings/node/{setting}` as
    * one node's state, answering the way `NodeSettingsController` does:
    * - GET answers the settings body;
    * - POST refuses with `422 { reason, message }` in the API's order
@@ -220,12 +222,25 @@ class FakeBackend {
    *   appends the normalised path (surrounding U+0020 spaces trimmed, runs
    *   of `/` collapsed, a trailing `/` dropped), makes the list's source
    *   `settings`, stamps `changed_at` and answers the new body. A path's
-   *   status is `statusOf(path)` (by default `directory`).
+   *   status is `statusOf(path)` (by default `directory`);
+   * - PUT (the five scalars) refuses `node_not_configured`, then the
+   *   setting's own sentence for anything but a JSON boolean (pulling) or a
+   *   JSON integer / ASCII-digit string within the bounds (numbers); else
+   *   saves it with source `settings`;
+   * - DELETE (the five scalars and `allowed_locations`) refuses
+   *   `node_not_configured`, else puts back the configured value
+   *   (`configured`, by default the initial value where its source is
+   *   `configuration`, else the built-in default) with source
+   *   `configuration`.
    * Every request is recorded (read them back with `calls()`).
    */
   nodeSettings(
     initial: NodeSettingsType,
-    options: { statusOf?: (path: string) => LocationStatus } = {},
+    options: {
+      statusOf?: (path: string) => LocationStatus;
+      configured?: Partial<Record<ScalarSettingName, boolean | number>>;
+      configuredLocations?: NodeSettingsType['allowed_locations']['locations'];
+    } = {},
   ): { state: () => NodeSettingsType } {
     let settings: NodeSettingsType = structuredClone(initial);
     const statusOf = options.statusOf ?? (() => 'directory' as LocationStatus);
@@ -273,6 +288,78 @@ class FakeBackend {
           source: 'settings',
           locations: [...settings.allowed_locations.locations, { key: keyOf(path), path, status: statusOf(path), whole_disk: path === '/' }],
         },
+      };
+      return { status: 200, data: structuredClone(settings) };
+    });
+
+    const stamp = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const builtIn: Record<ScalarSettingName, boolean | number> = {
+      pull_enabled: true,
+      pull_interval_minutes: 60,
+      scan_interval_minutes: 15,
+      requests_per_run: 20,
+      requests_per_day: 200,
+    };
+    const scalars = Object.keys(builtIn) as ScalarSettingName[];
+    const configured = (name: ScalarSettingName): boolean | number =>
+      options.configured?.[name] ?? (initial[name].source === 'configuration' ? initial[name].value : builtIn[name]);
+    const configuredLocations =
+      options.configuredLocations ??
+      (initial.allowed_locations.source === 'configuration' ? initial.allowed_locations.locations : []);
+    const notConfigured = (): FakeReply =>
+      refuse(
+        'node_not_configured',
+        "This node has no node id yet, so its portfolio settings cannot be changed here. The node owner must finish the node's setup.",
+      );
+    const scalarRefusals: Record<ScalarSettingName, string> = {
+      pull_enabled: 'Choose whether pulling is on or off.',
+      pull_interval_minutes: 'The pull interval must be a whole number of minutes from 60 to 525,600.',
+      scan_interval_minutes: 'The scan interval must be a whole number of minutes from 1 to 525,600.',
+      requests_per_run: 'Model requests per run must be a whole number from 0 to 1,000,000.',
+      requests_per_day: 'Model requests per day must be a whole number from 0 to 1,000,000.',
+    };
+    const reasons: Record<ScalarSettingName, string> = {
+      pull_enabled: 'pull_enabled_invalid',
+      pull_interval_minutes: 'pull_interval_invalid',
+      scan_interval_minutes: 'scan_interval_invalid',
+      requests_per_run: 'requests_per_run_invalid',
+      requests_per_day: 'requests_per_day_invalid',
+    };
+
+    for (const name of scalars) {
+      this.on('PUT', `/settings/node/${name}`, (request) => {
+        if (!settings.node_configured) return notConfigured();
+        const value = (request.body as { value?: unknown } | undefined)?.value;
+        const refused = refuse(reasons[name], scalarRefusals[name]);
+        if (name === 'pull_enabled') {
+          if (typeof value !== 'boolean') return refused;
+          settings = { ...settings, changed_at: stamp(), pull_enabled: { value, source: 'settings' } };
+          return { status: 200, data: structuredClone(settings) };
+        }
+        const current = settings[name];
+        let number: number | null = null;
+        if (typeof value === 'number' && Number.isInteger(value)) number = value;
+        else if (typeof value === 'string' && /^[0-9]+$/.test(value)) number = Number(value);
+        if (number === null || number < current.min || number > current.max) return refused;
+        settings = { ...settings, changed_at: stamp(), [name]: { ...current, value: number, source: 'settings' } };
+        return { status: 200, data: structuredClone(settings) };
+      });
+      this.on('DELETE', `/settings/node/${name}`, () => {
+        if (!settings.node_configured) return notConfigured();
+        settings = {
+          ...settings,
+          changed_at: stamp(),
+          [name]: { ...settings[name], value: configured(name), source: 'configuration' },
+        };
+        return { status: 200, data: structuredClone(settings) };
+      });
+    }
+    this.on('DELETE', '/settings/node/allowed_locations', () => {
+      if (!settings.node_configured) return notConfigured();
+      settings = {
+        ...settings,
+        changed_at: stamp(),
+        allowed_locations: { ...settings.allowed_locations, source: 'configuration', locations: structuredClone(configuredLocations) },
       };
       return { status: 200, data: structuredClone(settings) };
     });

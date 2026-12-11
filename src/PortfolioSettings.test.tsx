@@ -102,7 +102,7 @@ describe('Portfolio settings: what the node has', () => {
     show(settingsSet());
     expect(
       await screen.findByText(
-        "At most 7 model requests per minute's run and 31 per day on this node, for descriptions and change notes together. The node owner can change these in the node's configuration.",
+        "At most 7 model requests per minute's run and 31 per day on this node, for descriptions and change notes together. They are changed under Node settings below.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText(HELP_LINE)).toBeInTheDocument();
@@ -294,6 +294,19 @@ async function nodeSection(): Promise<HTMLElement> {
   return section as HTMLElement;
 }
 
+/** The source labels shown under the "Allowed locations" subheading, before the next subheading. */
+async function locationSourceLabels(section: HTMLElement): Promise<string[]> {
+  const start = await within(section).findByRole('heading', { level: 3, name: /^allowed locations$/i });
+  const next = within(section)
+    .queryAllByRole('heading', { level: 3 })
+    .find((h) => start.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING);
+  return [SOURCE_SETTINGS, SOURCE_CONFIGURATION]
+    .flatMap((text) => within(section).queryAllByText(text))
+    .filter((el) => start.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)
+    .filter((el) => !next || el.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING)
+    .map((el) => el.textContent ?? '');
+}
+
 const addField = () => screen.findByRole('textbox', { name: /^add a location$/i });
 const addButton = () => screen.getByRole('button', { name: /^add$/i });
 
@@ -346,7 +359,9 @@ describe('Portfolio settings: Node settings, allowed locations', () => {
     showNode(nodeSettings({ allowed_locations: { source: 'settings', max: 100, locations: [allowedLocation('/srv/code')] } }));
     const section = await nodeSection();
     expect(await within(section).findByText(SOURCE_SETTINGS)).toBeInTheDocument();
-    expect(within(section).queryByText(SOURCE_CONFIGURATION)).toBeNull();
+    // The list's own label: the source labels under "Allowed locations",
+    // before the next subheading (the other settings have their own).
+    expect(await locationSourceLabels(section)).toEqual([SOURCE_SETTINGS]);
   });
 
   it("labels a list from the node's configuration", async () => {
@@ -423,5 +438,267 @@ describe('Portfolio settings: Node settings, allowed locations', () => {
     showNode(nodeSettings({ allowed_locations: { source: 'configuration', max: 100, locations: [allowedLocation('/srv/code', 'not_found')] } }));
     await within(await nodeSection()).findByText('/srv/code');
     expect(document.body.textContent ?? '').not.toMatch(/PROJECT_PORTFOLIO_/);
+  });
+});
+
+/* ---- Node settings: pulling, checks and model requests ---- */
+
+const SOURCE_TEXTS = [SOURCE_SETTINGS, SOURCE_CONFIGURATION];
+
+const NUMBER_LABELS = {
+  pull_interval_minutes: 'Pull interval (minutes)',
+  scan_interval_minutes: 'Scan interval (minutes)',
+  requests_per_run: 'Model requests per run',
+  requests_per_day: 'Model requests per day',
+} as const;
+
+type NumberName = keyof typeof NUMBER_LABELS;
+const NUMBER_NAMES = Object.keys(NUMBER_LABELS) as NumberName[];
+const PULL_CHECKBOX = 'Pull git projects on this node';
+
+const numberInput = (name: NumberName) => screen.findByRole('spinbutton', { name: NUMBER_LABELS[name] });
+const pullCheckbox = () => screen.findByRole('checkbox', { name: PULL_CHECKBOX });
+
+/**
+ * The control's own group: the smallest element around it that holds a
+ * source label ("Set on this screen" / "From the node's configuration").
+ * Each setting shows its own label next to it, so the group holds exactly one.
+ */
+function groupOf(control: HTMLElement): HTMLElement {
+  let node: HTMLElement | null = control.parentElement;
+  while (node) {
+    const labels = SOURCE_TEXTS.flatMap((text) => within(node as HTMLElement).queryAllByText(text));
+    if (labels.length > 0) {
+      expect(labels, 'the setting shows exactly one source label next to it').toHaveLength(1);
+      return node;
+    }
+    node = node.parentElement;
+  }
+  throw new Error('no source label next to the control');
+}
+
+const saveIn = (group: HTMLElement) => within(group).getByRole('button', { name: /^save$/i });
+const resetIn = (group: HTMLElement) => within(group).queryByRole('button', { name: /^reset$/i });
+
+/** A node whose four numbers and pulling differ from the built-in defaults. */
+function scalarSettings(overrides: Partial<NodeSettingsType> = {}): NodeSettingsType {
+  return nodeSettings({
+    pull_enabled: { value: true, source: 'configuration' },
+    pull_interval_minutes: { value: 90, source: 'configuration', min: 60, max: 525600 },
+    scan_interval_minutes: { value: 25, source: 'configuration', min: 1, max: 525600 },
+    requests_per_run: { value: 7, source: 'configuration', min: 0, max: 1000000 },
+    requests_per_day: { value: 77, source: 'configuration', min: 0, max: 1000000 },
+    ...overrides,
+  });
+}
+
+describe('Portfolio settings: Node settings, pulling, checks and model requests', () => {
+  beforeEach(() => fakeBackend.reset());
+
+  it('shows the Pulling and Checks and model requests subheadings inside Node settings', async () => {
+    showNode(scalarSettings());
+    const section = await nodeSection();
+    for (const name of [/^allowed locations$/i, /^pulling$/i, /^checks and model requests$/i]) {
+      expect(await within(section).findByRole('heading', { level: 3, name })).toBeInTheDocument();
+    }
+  });
+
+  it('shows each value in effect with its bounds and its source', async () => {
+    showNode(
+      scalarSettings({
+        scan_interval_minutes: { value: 25, source: 'settings', min: 1, max: 525600 },
+        pull_enabled: { value: false, source: 'settings' },
+      }),
+    );
+    const section = await nodeSection();
+    const expected: Record<NumberName, [number, number, number]> = {
+      pull_interval_minutes: [90, 60, 525600],
+      scan_interval_minutes: [25, 1, 525600],
+      requests_per_run: [7, 0, 1000000],
+      requests_per_day: [77, 0, 1000000],
+    };
+    for (const name of NUMBER_NAMES) {
+      const input = (await numberInput(name)) as HTMLInputElement;
+      expect(section.contains(input), `${name} is in the Node settings section`).toBe(true);
+      const [value, min, max] = expected[name];
+      expect(Number(input.value)).toBe(value);
+      expect(input.min).toBe(String(min));
+      expect(input.max).toBe(String(max));
+      const source = name === 'scan_interval_minutes' ? SOURCE_SETTINGS : SOURCE_CONFIGURATION;
+      expect(within(groupOf(input)).getByText(source)).toBeInTheDocument();
+    }
+    const checkbox = (await pullCheckbox()) as HTMLInputElement;
+    expect(checkbox.checked).toBe(false);
+    expect(within(groupOf(checkbox)).getByText(SOURCE_SETTINGS)).toBeInTheDocument();
+  });
+
+  it('places pulling and the pull interval under Pulling, and the rest under Checks and model requests', async () => {
+    showNode(scalarSettings());
+    const section = await nodeSection();
+    const pulling = await within(section).findByRole('heading', { level: 3, name: /^pulling$/i });
+    const checks = within(section).getByRole('heading', { level: 3, name: /^checks and model requests$/i });
+    const after = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    for (const control of [await pullCheckbox(), await numberInput('pull_interval_minutes')]) {
+      expect(after(pulling, control) && after(control, checks)).toBe(true);
+    }
+    for (const name of ['scan_interval_minutes', 'requests_per_run', 'requests_per_day'] as const) {
+      expect(after(checks, await numberInput(name))).toBe(true);
+    }
+  });
+
+  it('saves pulling as soon as the checkbox changes', async () => {
+    showNode(scalarSettings());
+    await userEvent.click(await pullCheckbox());
+
+    await waitFor(() => expect(fakeBackend.calls('PUT', '/settings/node/pull_enabled')).toHaveLength(1));
+    expect(fakeBackend.calls('PUT', '/settings/node/pull_enabled')[0].body).toEqual({ value: false });
+    await waitFor(async () => expect(((await pullCheckbox()) as HTMLInputElement).checked).toBe(false));
+    expect(await within(groupOf(await pullCheckbox())).findByText(SOURCE_SETTINGS)).toBeInTheDocument();
+  });
+
+  it.each(NUMBER_NAMES)('saves %s with a PUT of the value as typed', async (name) => {
+    showNode(scalarSettings());
+    const input = await numberInput(name);
+    await userEvent.clear(input);
+    await userEvent.type(input, '120');
+    await userEvent.click(saveIn(groupOf(input)));
+
+    await waitFor(() => expect(fakeBackend.calls('PUT', `/settings/node/${name}`)).toHaveLength(1));
+    expect(String((fakeBackend.calls('PUT', `/settings/node/${name}`)[0].body as { value: unknown }).value)).toBe('120');
+    expect(fakeBackend.requests.filter((r) => r.method === 'PUT' && r.path !== `/settings/node/${name}`)).toHaveLength(0);
+    await waitFor(async () => expect(within(groupOf(await numberInput(name))).getByText(SOURCE_SETTINGS)).toBeInTheDocument());
+  });
+
+  it('shows Reset only for a saved setting', async () => {
+    showNode(
+      scalarSettings({
+        requests_per_run: { value: 3, source: 'settings', min: 0, max: 1000000 },
+      }),
+    );
+    for (const name of NUMBER_NAMES) {
+      const reset = resetIn(groupOf(await numberInput(name)));
+      if (name === 'requests_per_run') expect(reset, `${name} is saved`).not.toBeNull();
+      else expect(reset, `${name} is not saved`).toBeNull();
+    }
+    expect(resetIn(groupOf(await pullCheckbox()))).toBeNull();
+  });
+
+  it.each([...NUMBER_NAMES, 'pull_enabled' as const])('resets a saved %s with a DELETE', async (name) => {
+    const saved =
+      name === 'pull_enabled'
+        ? { pull_enabled: { value: false, source: 'settings' as const } }
+        : { [name]: { ...scalarSettings()[name], value: 120, source: 'settings' as const } };
+    showNode(scalarSettings(saved));
+    const control = name === 'pull_enabled' ? await pullCheckbox() : await numberInput(name);
+    await userEvent.click(resetIn(groupOf(control))!);
+
+    await waitFor(() => expect(fakeBackend.calls('DELETE', `/settings/node/${name}`)).toHaveLength(1));
+    expect(fakeBackend.requests.filter((r) => r.method === 'PUT')).toHaveLength(0);
+    await waitFor(async () => {
+      const again = name === 'pull_enabled' ? await pullCheckbox() : await numberInput(name);
+      expect(within(groupOf(again)).getByText(SOURCE_CONFIGURATION)).toBeInTheDocument();
+      expect(resetIn(groupOf(again))).toBeNull();
+    });
+  });
+
+  it('sends a pull interval of 59 and shows the server’s sentence', async () => {
+    showNode(scalarSettings());
+    const input = (await numberInput('pull_interval_minutes')) as HTMLInputElement;
+    await userEvent.clear(input);
+    await userEvent.type(input, '59');
+    const save = saveIn(groupOf(input)) as HTMLButtonElement;
+    const form = input.closest('form');
+    expect(form === null || form.noValidate || save.type === 'button', 'no browser validation can block the Save').toBe(true);
+    await userEvent.click(save);
+
+    await waitFor(() => expect(fakeBackend.calls('PUT', '/settings/node/pull_interval_minutes')).toHaveLength(1));
+    expect(String((fakeBackend.calls('PUT', '/settings/node/pull_interval_minutes')[0].body as { value: unknown }).value)).toBe('59');
+    expect(await screen.findByText(NODE_SETTING_REFUSALS.pull_interval_invalid.message)).toBeInTheDocument();
+    expect(within(groupOf(input)).getByText(SOURCE_CONFIGURATION)).toBeInTheDocument();
+  });
+
+  it('shows a refused value’s sentence as it is', async () => {
+    showNode(scalarSettings());
+    fakeBackend.on('PUT', '/settings/node/requests_per_day', { status: 422, data: NODE_SETTING_REFUSALS.requests_per_day_invalid });
+    const input = await numberInput('requests_per_day');
+    await userEvent.clear(input);
+    await userEvent.type(input, '5');
+    await userEvent.click(saveIn(groupOf(input)));
+
+    expect(await screen.findByText(NODE_SETTING_REFUSALS.requests_per_day_invalid.message)).toBeInTheDocument();
+  });
+
+  it('shows the new limits in the Analysis model section after a limit is saved', async () => {
+    showNode(scalarSettings());
+    await waitFor(() => expect(fakeBackend.calls('GET', SETTINGS).length).toBeGreaterThan(0));
+    const before = fakeBackend.calls('GET', SETTINGS).length;
+    const input = await numberInput('requests_per_run');
+    await userEvent.clear(input);
+    await userEvent.type(input, '3');
+    await userEvent.click(saveIn(groupOf(input)));
+
+    await waitFor(() => expect(fakeBackend.calls('PUT', '/settings/node/requests_per_run')).toHaveLength(1));
+    await waitFor(() => expect(fakeBackend.calls('GET', SETTINGS).length).toBeGreaterThan(before));
+  });
+
+  it('without a node id shows the values with no Save or Reset', async () => {
+    showNode(
+      nodeSettingsNoNode({
+        scan_interval_minutes: { value: 25, source: 'configuration', min: 1, max: 525600 },
+      }),
+    );
+    const section = await nodeSection();
+    expect(await within(section).findByText(NODE_SETTING_REFUSALS.node_not_configured.message)).toBeInTheDocument();
+    expect(within(section).queryByRole('button', { name: /^save$/i })).toBeNull();
+    expect(within(section).queryByRole('button', { name: /^reset$/i })).toBeNull();
+    for (const control of [...within(section).queryAllByRole('spinbutton'), ...within(section).queryAllByRole('checkbox')]) {
+      const input = control as HTMLInputElement;
+      expect(input.disabled || input.readOnly, 'shown read only').toBe(true);
+    }
+    const shownAsText = within(section).queryAllByText(/\b25\b/).length > 0;
+    const shownInInput = within(section)
+      .queryAllByRole('spinbutton')
+      .some((input) => (input as HTMLInputElement).value === '25');
+    expect(shownAsText || shownInInput, 'the scan interval in effect is shown').toBe(true);
+  });
+
+  it('shows the new limits line and names no configuration anywhere, with every sentence it owns within 255 characters', async () => {
+    showNode(
+      scalarSettings({
+        allowed_locations: {
+          source: 'configuration',
+          max: 100,
+          locations: [allowedLocation('/srv/code'), allowedLocation('/mnt/gone', 'not_found'), allowedLocation('/srv/file', 'not_directory')],
+        },
+        requests_per_run: { value: 3, source: 'settings', min: 0, max: 1000000 },
+      }),
+    );
+    const section = await nodeSection();
+    await within(section).findByText('/srv/code');
+    await numberInput('requests_per_day');
+    const limits = await screen.findByText(
+      "At most 7 model requests per minute's run and 31 per day on this node, for descriptions and change notes together. They are changed under Node settings below.",
+    );
+
+    const text = document.body.textContent ?? '';
+    expect(text).not.toMatch(/PROJECT_PORTFOLIO_/);
+    expect(text).not.toMatch(/by its configuration/);
+
+    const owned = [
+      limits,
+      ...within(section).getAllByText(SOURCE_SETTINGS),
+      ...within(section).getAllByText(SOURCE_CONFIGURATION),
+      ...Object.values(STATUS_LABELS).map((label) => within(section).getByText(label)),
+    ];
+    for (const element of owned) {
+      expect((element.textContent ?? '').length, element.textContent ?? '').toBeLessThanOrEqual(255);
+    }
+  });
+
+  it('keeps the empty-list line within 255 characters', async () => {
+    showNode(scalarSettings());
+    const line = await within(await nodeSection()).findByText((text) => text.startsWith(NO_LOCATIONS));
+    expect(line.textContent).toBe(NO_LOCATIONS);
+    expect((line.textContent ?? '').length).toBeLessThanOrEqual(255);
   });
 });

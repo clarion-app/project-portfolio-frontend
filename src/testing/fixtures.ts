@@ -112,7 +112,7 @@ export const PENDING_SENTENCES: Record<Exclude<SummaryPendingCode, 'last_failed'
   assistant_unavailable: 'The assistant is not installed on this node, so descriptions cannot be written here.',
   no_model: "No analysis model is chosen on this node. Choose one in the portfolio's Settings.",
   server_gone: "The chosen model server no longer exists on this node. Choose another in the portfolio's Settings.",
-  limits_zero: 'Descriptions are turned off on this node by its configuration.',
+  limits_zero: 'Descriptions are turned off on this node because a model request limit is 0. The limits are on the Portfolio settings screen.',
   in_progress: 'A description is being written now.',
   server_backoff: 'The chosen model server failed recently. Descriptions resume after a short pause.',
   once_a_day: 'A project gets at most one new description a day.',
@@ -329,7 +329,7 @@ export const NOTE_PENDING_SENTENCES: Record<Exclude<SummaryPendingCode, 'last_fa
   assistant_unavailable: 'The assistant is not installed on this node, so change notes cannot be written here.',
   no_model: "No analysis model is chosen on this node. Choose one in the portfolio's Settings.",
   server_gone: "The chosen model server no longer exists on this node. Choose another in the portfolio's Settings.",
-  limits_zero: 'Model work is turned off on this node by its configuration.',
+  limits_zero: 'Model work is turned off on this node because a model request limit is 0. The limits are on the Portfolio settings screen.',
   in_progress: 'A change note is being written now.',
   server_backoff: 'The chosen model server failed recently. Change notes resume after a short pause.',
   daily_limit: 'This node has made its daily number of model requests. Change notes continue as the count drops.',
@@ -424,7 +424,7 @@ export const PULL_SETUP_CODES = [
 
 /** The state sentences (`state_message` of the states that are not a stored result). */
 export const PULL_STATE_SENTENCES = {
-  off_node: 'Pulling is turned off on this node by its configuration.',
+  off_node: 'Pulling is turned off on this node. It can be turned on under Pulling on the Portfolio settings screen.',
   off: 'Pulling is switched off for this project on this node.',
   paused: 'Not pulled while the project is paused.',
   missing: 'Not pulled while the directory is missing.',
@@ -435,7 +435,10 @@ export const PULL_STATE_SENTENCES = {
 
 /** The 409 bodies of `PUT projects/{id}/pulling` and `POST projects/{id}/pull` (`ActionRefusal`). */
 export const PULL_REFUSALS = {
-  pulling_off_node: { reason: 'pulling_off_node', message: 'Pulling is turned off on this node by its configuration.' },
+  pulling_off_node: {
+    reason: 'pulling_off_node',
+    message: 'Pulling is turned off on this node. It can be turned on under Pulling on the Portfolio settings screen.',
+  },
   pulling_off: {
     reason: 'pulling_off',
     message: 'Pulling is switched off for this project on this node. Switch it on to pull.',
@@ -548,6 +551,23 @@ export const NODE_SETTING_REFUSALS = {
     message: "A location in the node's configuration cannot be saved here. The node owner must correct the node's configuration first.",
   },
   location_not_listed: { reason: 'location_not_listed', message: 'That location is no longer in the list.' },
+  pull_enabled_invalid: { reason: 'pull_enabled_invalid', message: 'Choose whether pulling is on or off.' },
+  pull_interval_invalid: {
+    reason: 'pull_interval_invalid',
+    message: 'The pull interval must be a whole number of minutes from 60 to 525,600.',
+  },
+  scan_interval_invalid: {
+    reason: 'scan_interval_invalid',
+    message: 'The scan interval must be a whole number of minutes from 1 to 525,600.',
+  },
+  requests_per_run_invalid: {
+    reason: 'requests_per_run_invalid',
+    message: 'Model requests per run must be a whole number from 0 to 1,000,000.',
+  },
+  requests_per_day_invalid: {
+    reason: 'requests_per_day_invalid',
+    message: 'Model requests per day must be a whole number from 0 to 1,000,000.',
+  },
 } as const;
 
 /** A 64-hex key standing in for sha256 of the entry (the screen treats it as opaque). */

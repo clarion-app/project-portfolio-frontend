@@ -5,8 +5,10 @@ import type {
   AnalysisSettingsType,
   ChangeNoteListType,
   ModelTestType,
+  NodeSettingName,
   NodeSettingsType,
   ProjectListType,
+  ScalarSettingName,
   ProjectType,
 } from './types';
 
@@ -100,6 +102,15 @@ export const projectPortfolioApi = createApi({
       query: () => 'settings/node',
       providesTags: ['NodeSettings'],
     }),
+    saveNodeSetting: builder.mutation<NodeSettingsType, { setting: ScalarSettingName; value: boolean | number | string }>({
+      query: ({ setting, value }) => ({ url: `settings/node/${setting}`, method: 'PUT', body: { value } }),
+      // Pull state, pending reasons and the analysis section's limits depend on these values.
+      invalidatesTags: ['NodeSettings', 'Project', 'Settings'],
+    }),
+    resetNodeSetting: builder.mutation<NodeSettingsType, NodeSettingName>({
+      query: (setting) => ({ url: `settings/node/${setting}`, method: 'DELETE' }),
+      invalidatesTags: ['NodeSettings', 'Project', 'Settings'],
+    }),
     addAllowedLocation: builder.mutation<NodeSettingsType, AllowedLocationAdd>({
       query: (body) => ({ url: 'settings/node/allowed-locations', method: 'POST', body }),
       // Whether projects can be added depends on the list.
@@ -128,5 +139,7 @@ export const {
   useTestAnalysisModelMutation,
   useGetModelTestQuery,
   useGetNodeSettingsQuery,
+  useSaveNodeSettingMutation,
+  useResetNodeSettingMutation,
   useAddAllowedLocationMutation,
 } = projectPortfolioApi;

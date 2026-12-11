@@ -210,7 +210,7 @@ export function PortfolioSettings() {
           <CurrentSetting setting={settings.setting} />
           {settings.setup_sentence !== null ? <p className="mb-4">{settings.setup_sentence}</p> : <Controls settings={settings} />}
           <p className="has-text-grey">
-            {`At most ${settings.limits.per_run} model requests per minute's run and ${settings.limits.per_day} per day on this node, for descriptions and change notes together. The node owner can change these in the node's configuration.`}
+            {`At most ${settings.limits.per_run} model requests per minute's run and ${settings.limits.per_day} per day on this node, for descriptions and change notes together. They are changed under Node settings below.`}
           </p>
         </>
       )}
