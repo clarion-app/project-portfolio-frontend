@@ -11,7 +11,7 @@ function writtenBy(description: DescriptionType): string {
 }
 
 function reasonSentence(reason: SummaryPendingReasonType): string {
-  if (reason.code === 'once_a_day' && reason.eligible_at) {
+  if (reason.code === 'once_an_hour' && reason.eligible_at) {
     return `${reason.message} Due after ${formatTimestamp(reason.eligible_at)}.`;
   }
   return reason.message;

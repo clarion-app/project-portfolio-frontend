@@ -86,7 +86,7 @@ describe('Project screen: why the summary is pending', () => {
     'in_progress',
     'last_failed',
     'server_backoff',
-    'once_a_day',
+    'once_an_hour',
     'daily_limit',
     'waiting',
   ];
@@ -99,11 +99,11 @@ describe('Project screen: why the summary is pending', () => {
     expect(within(region).getByText(message, { exact: false })).toBeInTheDocument();
   });
 
-  it('once_a_day: the message followed by when it is due', async () => {
-    show(pending('once_a_day'));
+  it('once_an_hour: the message followed by when it is due', async () => {
+    show(pending('once_an_hour'));
     const region = await section();
     const due = `Due after ${new Date(ELIGIBLE_AT).toLocaleString()}.`;
-    expect(region.textContent).toContain(`${PENDING_SENTENCES.once_a_day} ${due}`);
+    expect(region.textContent).toContain(`${PENDING_SENTENCES.once_an_hour} ${due}`);
   });
 
   it('shows a stored failure sentence as it was stored', async () => {
@@ -117,7 +117,7 @@ describe('Project screen: why the summary is pending', () => {
     expect(settingsLinksIn(await section())).toHaveLength(1);
   });
 
-  it.each(['assistant_unavailable', 'limits_zero', 'waiting', 'once_a_day'] as const)('%s: no Settings link', async (code) => {
+  it.each(['assistant_unavailable', 'limits_zero', 'waiting', 'once_an_hour'] as const)('%s: no Settings link', async (code) => {
     show(pending(code));
     const region = await section();
     expect(within(region).getByText('Summary pending')).toBeInTheDocument();

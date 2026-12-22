@@ -149,11 +149,11 @@ export type SummaryPendingCode =
   | 'in_progress'
   | 'last_failed'
   | 'server_backoff'
-  | 'once_a_day'
+  | 'once_an_hour'
   | 'daily_limit'
   | 'waiting';
 
-/** Why a project held here is still waiting for a description; `eligible_at` only for `once_a_day`. */
+/** Why a project held here is still waiting for a description; `eligible_at` only for `once_an_hour`. */
 export interface SummaryPendingReasonType {
   code: SummaryPendingCode;
   message: string;

@@ -115,7 +115,7 @@ export const PENDING_SENTENCES: Record<Exclude<SummaryPendingCode, 'last_failed'
   limits_zero: 'Descriptions are turned off on this node because a model request limit is 0. The limits are on the Portfolio settings screen.',
   in_progress: 'A description is being written now.',
   server_backoff: 'The chosen model server failed recently. Descriptions resume after a short pause.',
-  once_a_day: 'A project gets at most one new description a day.',
+  once_an_hour: 'A project gets at most one new description an hour.',
   daily_limit: 'This node has made its daily number of model requests. Descriptions continue as the count drops.',
   waiting: 'Waiting for its turn. Model requests are made one at a time, a limited number each minute.',
 };
@@ -123,14 +123,14 @@ export const PENDING_SENTENCES: Record<Exclude<SummaryPendingCode, 'last_failed'
 /** A stored failure sentence as `last_failed` carries it (llm-client's fixed sentence). */
 export const LAST_FAILED_SENTENCE = 'The model server did not answer in time.';
 
-/** The `eligible_at` of the `once_a_day` fixture. */
+/** The `eligible_at` of the `once_an_hour` fixture. */
 export const ELIGIBLE_AT = '2026-12-10T10:15:02Z';
 
-/** The reason object for `code`, keyed exactly as the API sends it (`eligible_at` only for `once_a_day`). */
+/** The reason object for `code`, keyed exactly as the API sends it (`eligible_at` only for `once_an_hour`). */
 export function pendingReason(code: SummaryPendingCode, message?: string): SummaryPendingReasonType {
   if (code === 'last_failed') return { code, message: message ?? LAST_FAILED_SENTENCE };
   const reason: SummaryPendingReasonType = { code, message: message ?? PENDING_SENTENCES[code] };
-  return code === 'once_a_day' ? { ...reason, eligible_at: ELIGIBLE_AT } : reason;
+  return code === 'once_an_hour' ? { ...reason, eligible_at: ELIGIBLE_AT } : reason;
 }
 
 /** Held here and pending for `code`. */
@@ -325,7 +325,7 @@ export function withLatestNote(note: ChangeNoteType, overrides: Partial<ProjectT
 }
 
 /** The pending reasons' fixed sentences when the reason comes from a note, exactly as `NoteState::SENTENCES` holds them. */
-export const NOTE_PENDING_SENTENCES: Record<Exclude<SummaryPendingCode, 'last_failed' | 'once_a_day'>, string> = {
+export const NOTE_PENDING_SENTENCES: Record<Exclude<SummaryPendingCode, 'last_failed' | 'once_an_hour'>, string> = {
   assistant_unavailable: 'The assistant is not installed on this node, so change notes cannot be written here.',
   no_model: "No analysis model is chosen on this node. Choose one in the portfolio's Settings.",
   server_gone: "The chosen model server no longer exists on this node. Choose another in the portfolio's Settings.",
@@ -339,7 +339,7 @@ export const NOTE_PENDING_SENTENCES: Record<Exclude<SummaryPendingCode, 'last_fa
 /** A stored note failure sentence (`NoteFailures::SAVE_FAILED`). */
 export const NOTE_FAILED_SENTENCE = 'The change note could not be saved.';
 
-export type NotePendingCode = Exclude<SummaryPendingCode, 'once_a_day'>;
+export type NotePendingCode = Exclude<SummaryPendingCode, 'once_an_hour'>;
 
 /** A described project held here with a change note owed: pending, the reason from `NoteState`. */
 export function notePending(code: NotePendingCode, overrides: Partial<ProjectType> = {}): ProjectType {
