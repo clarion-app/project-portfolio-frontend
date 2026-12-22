@@ -46,7 +46,7 @@ const EXPECTED_ROUTES = [
 ];
 
 const EXPECTED_MENU = [
-  { name: 'Portfolio', path: '/clarion-app/project-portfolio' },
+  { name: 'Projects', path: '/clarion-app/project-portfolio' },
 ];
 
 function componentNameFromElement(element: string): string {
